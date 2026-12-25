@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" id="theme-color" content="#f4f6f4">
+<title>Library · Folio</title>
+<script>
+// Resolve the theme before first paint so there is no flash of the wrong theme.
+(function () {
+  var saved = localStorage.getItem('folio-theme');
+  var theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = theme;
+})();
+</script>
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<a class="skip" href="#page">Skip to content</a>
+
+<div class="app">
+  <header class="sidebar">
+    <a class="brand" href="#today" aria-label="Folio, go to Today">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path class="book" d="M2 9Q12 9 18 16V36Q11 30 2 30M38 9Q28 9 22 16V36Q29 30 38 30"/><path class="leaf" d="M18 13Q10 8 12 1Q22 4 18 13M21 12Q20 4 30 2Q29 10 21 12"/></svg>
+      Folio
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a class="nav-item" href="#today"><svg class="icon" aria-hidden="true"><use href="#i-today"/></svg>Today</a>
+      <a class="nav-item" href="#library"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg>Library</a>
+      <a class="nav-item" href="#progress"><svg class="icon" aria-hidden="true"><use href="#i-progress"/></svg>Progress</a>
+    </nav>
+    <div class="sidebar-actions">
+      <button type="button" class="btn btn-quiet icon-btn" id="theme-toggle" aria-label="Switch theme">
+        <svg class="icon theme-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+        <svg class="icon theme-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+      </button>
+      <button type="button" class="btn btn-primary" onclick="add()"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span class="label">Add card</span></button>
+    </div>
+  </header>
+
+  <main id="page" tabindex="-1"></main>
+</div>
+
+<dialog id="modal"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-today" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M12 6c-1.5-1.3-3.5-2-6-2v14c2.5 0 4.5.7 6 2 1.5-1.3 3.5-2 6-2V4c-2.5 0-4.5.7-6 2zM12 6v14"/></symbol>
+  <symbol id="i-progress" viewBox="0 0 24 24"><path d="M5 20v-6M11 20V9M17 20V4M3 20h18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V8M7 13l5-5 5 5M4 4h16"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+  <symbol id="i-listen" viewBox="0 0 24 24"><path d="M3 15v-3a9 9 0 0 1 18 0v3M3 13h4v8H5a2 2 0 0 1-2-2zM21 13h-4v8h2a2 2 0 0 0 2-2z"/></symbol>
+  <symbol id="i-read" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"/></symbol>
+  <symbol id="i-write" viewBox="0 0 24 24"><path d="M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4M13 21h8"/></symbol>
+  <symbol id="i-speak" viewBox="0 0 24 24"><path d="M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></symbol>
+</svg>
+
+<script src="lessons.js"></script>
+<script src="examples.js"></script>
+<script src="library.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const nf = new Intl.NumberFormat('en-GB');
+const date = (n = 0) => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) + n; };
+const fmtDay = d => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
+const fmtDate = n => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(n * 86400000));
+const fmtLong = n => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(n * 86400000));
+const icon = (name, cls = 'icon') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
+const seed = [
+  ['Expression', 'get the hang of', 'Learn how to do something through practice.', 'I’m getting the hang of taking notes in English.'],
+  ['Word', 'gradually', 'Slowly, in small steps.', 'The exercises gradually became harder.'],
+  ['Grammar', 'I’ve been studying ___ Monday.', 'Use “since” for a starting point and “for” for a duration.', 'I’ve been studying since Monday, for three days.'],
+  ['Sentence', 'How can you ask someone to repeat a detail politely?', 'Could you go over that last point again?', ''],
+  ['Expression', 'keep track of', 'Record or follow changes.', 'I keep track of my progress in a notebook.'],
+  ['Word', 'consistent', 'Regular and steady over time.', 'Consistent practice helps me remember new words.']
+];
+let db = JSON.parse(localStorage.getItem('folio1')) || {
+  level: 'B1',
+  cards: seed.map(([q, w, a, e]) => ({ q, w, a, e, b: 1, d: date() })),
+  days: {}
+};
+let tab = 1, reviewTotal = 0, toastTimer;
+
+const skills = ['Listening', 'Reading', 'Writing', 'Speaking'];
+const levels = ['A1', 'A2', 'B1', 'B2', 'C1'];
+const topics = ['A favourite place', 'A change of plans', 'Learning a skill', 'A memorable journey', 'Working together', 'A healthy routine', 'A new invention', 'Life in a city', 'A difficult choice', 'An unexpected gift', 'A future goal', 'A local tradition', 'A helpful friend', 'Protecting nature'];
+const skillIcons = ['listen', 'read', 'write', 'speak'];
+const tabs = ['today', 'library', 'progress'];
+
+function save() { localStorage.setItem('folio1', JSON.stringify(db)); }
+const daily = () => db.days[date()] ??= { done: [], reviews: 0, notes: {} };
+const due = () => activeCards().filter(c => c.d <= date());
+const cardMeta = c => `${c.q}, box ${c.b}, ${c.d <= date() ? 'due today' : 'due ' + fmtDate(c.d)}`;
+
+/* ---------- Navigation: tabs are reflected in the URL hash ---------- */
+function show(t = tab, updateHash = true) {
+  tab = t;
+  const hash = '#' + tabs[t];
+  document.querySelectorAll('.nav-item').forEach(a => {
+    if (a.getAttribute('href') === hash) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  document.title = `${['Today', 'Library', 'Progress'][t]} · Folio`;
+  if (t === 0) $('page').innerHTML = todayHTML();
+  else if (t === 1) library();
+  else $('page').innerHTML = progressHTML();
+  // Sync the URL. The hashchange handler then sees the tab is already current and does nothing.
+  if (updateHash && location.hash !== hash) location.hash = hash;
+}
+window.addEventListener('hashchange', () => {
+  const i = tabs.indexOf(location.hash.slice(1));
+  if (i >= 0 && i !== tab) show(i, false);
+});
+// Deep link from Today's "See all cards" into the Library with the cards scope selected.
+let pendingScope = null;
+function openLibrary(scope) { pendingScope = scope; if (location.hash === '#library') library(); else location.hash = '#library'; }
+
+/* ---------- Theme ---------- */
+function applyTheme(theme, persist) {
+  document.documentElement.dataset.theme = theme;
+  $('theme-color').content = theme === 'dark' ? '#0e1412' : '#f4f6f4';
+  const label = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+  $('theme-toggle').setAttribute('aria-label', label);
+  if (persist) localStorage.setItem('folio-theme', theme);
+}
+applyTheme(document.documentElement.dataset.theme);
+$('theme-toggle').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+  if (!localStorage.getItem('folio-theme')) applyTheme(e.matches ? 'dark' : 'light');
+});
+
+/* ---------- Toast ---------- */
+function toast(message) {
+  const el = $('toast');
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+/* ---------- Dialog ---------- */
+function pop(title, html) {
+  const m = $('modal');
+  m.onkeydown = null;
+  m.innerHTML = `<div class="dialog-head"><h2 id="dialog-title">${esc(title)}</h2><button type="button" class="btn btn-quiet icon-btn" aria-label="Close" onclick="$('modal').close()">${icon('close')}</button></div>${html}`;
+  m.setAttribute('aria-labelledby', 'dialog-title');
+  m.showModal();
+  m.scrollTop = 0;
+}
+function finish() { save(); $('modal').close(); reviewTotal = 0; show(); }
+
+/* ---------- Today ---------- */
+function levelControl() {
+  return `<div class="field"><span id="level-label">Level</span>
+    <div class="segmented" role="radiogroup" aria-labelledby="level-label">${levels.map(l => `<label><input type="radio" name="level" value="${l}" ${db.level === l ? 'checked' : ''} onchange="db.level=this.value;save();show()">${l}</label>`).join('')}</div></div>`;
+}
+
+function rowItem(c) {
+  return `<button type="button" class="row-item" onclick="add(${db.cards.indexOf(c)})">
+    <span><span class="word" dir="auto">${esc(c.w)}</span><span class="meta">${cardMeta(c)}</span></span>${icon('chevron', 'icon chev')}</button>`;
+}
+
+function todayHTML() {
+  const n = due().length, done = daily().done, T = tasks(), recent = activeCards().slice(-3).reverse();
+  return `
+  <div class="page-head">
+    <div><h1>Today</h1><p class="date">${fmtDay(new Date())}</p></div>
+    ${levelControl()}
+  </div>
+  <section class="hero" aria-labelledby="review-title">
+    <div>
+      <h2 id="review-title">${n ? `${n} card${n === 1 ? '' : 's'} due today` : 'All caught up'}</h2>
+      <p>${n ? 'Recall each answer before you flip the card.' : 'Nothing is due today. Add a phrase from your practice to keep the deck growing.'}</p>
+      <div class="actions">
+        ${n ? `<button type="button" class="btn hero-btn" onclick="review()">Start review</button><button type="button" class="btn hero-ghost" onclick="add()">Add a card</button>`
+            : `<button type="button" class="btn hero-btn" onclick="add()">Add a card</button>`}
+      </div>
+    </div>
+    <div class="deck ${n ? '' : 'done'}" aria-hidden="true"><i></i><i></i><i>${n ? '' : icon('check')}</i></div>
+  </section>
+
+  <div class="section-head"><h2>Daily skills</h2><div class="seg-bar" role="img" aria-label="${done.length} of 4 complete">${skills.map((_, i) => `<i class="${done.includes(i) ? 'on' : ''}"></i>`).join('')}</div></div>
+  <div class="skills">${skills.map((s, i) => {
+    const isDone = done.includes(i), name = T[i][0];
+    return `<article class="skill ${isDone ? 'done' : ''}">
+      <h3>${icon(skillIcons[i])}<span>${s}</span><span class="status">${icon('check', 'icon-sm')}</span></h3>
+      <button type="button" class="open" onclick="lesson(${i})" aria-label="Open the ${s} task"><span class="prompt">${esc(name)}</span></button>
+      <span class="meta">${[10, 10, 15, 5][i]} min</span>
+    </article>`;
+  }).join('')}</div>
+
+  <div class="section-head"><h2>Recent cards</h2>${recent.length ? `<a class="text-link" href="#library" onclick="openLibrary(3);return false">See all cards</a>` : ''}</div>
+  ${recent.length
+    ? `<div class="list">${recent.map(rowItem).join('')}</div>`
+    : `<div class="empty"><b>No cards yet</b>Add a word or phrase to start reviewing.<div><button type="button" class="btn btn-primary" onclick="add()">Add a card</button></div></div>`}`;
+}
+
+/* ---------- Daily tasks (unchanged logic) ---------- */
+function tasks() {
+  const t = topics[date() % topics.length], j = levels.indexOf(db.level);
+  const focus = ['who is involved', 'what happens first', 'what changes', 'what the speaker feels', 'what happens at the end'][date() % 5];
+  return [
+    [['Catch the main idea', 'Listen for details', 'Follow the sequence', 'Notice the tone', 'Predict the ending'][date() % 5],
+      'Choose a recording. Listen once without the transcript and note ' + focus + '. Listen again and check your notes against the transcript.'],
+    [['Find the key facts', 'Summarise a text', 'Spot linking words', 'Explain a phrase', 'Compare two ideas'][date() % 5],
+      'Choose a text and complete today’s task in your notes. Quote one line as evidence.'],
+    [t, 'Write about “' + t + '” in ' + [20, 50, 100, 160, 250][j] + ' words. ' + ['Use short sentences.', 'Join two ideas with because.', 'Include an example and explain why it matters.', 'Consider another perspective.', 'Challenge an assumption and defend your view.'][j]],
+    [topics[(date() + 4) % topics.length], 'Speak about “' + topics[(date() + 4) % topics.length] + '” for ' + [20, 40, 60, 90, 120][j] + ' seconds. Note a phrase you struggled with, then try again.']
+  ];
+}
+
+function lesson(i) {
+  const T = tasks(), name = T[i][0], body = T[i][1], s = skills[i].toLowerCase(), day = daily(), l = db.level.toLowerCase(), isDone = day.done.includes(i);
+  pop(skills[i], `<div class="dialog-body lesson">
+    <p class="prompt">${esc(name)}</p>
+    <p class="body">${body}</p>
+    <div class="links">
+      <a class="btn btn-quiet" target="_blank" rel="noopener" href="https://learnenglish.britishcouncil.org/${i === 3 && l === 'c1' ? 'skills/speaking' : 'skills/' + s + '/' + l + '-' + s}">British Council ${s} practice ${icon('external', 'icon-sm')}</a>
+      ${i === 0 ? `<a class="btn btn-quiet" target="_blank" rel="noopener" href="https://learnenglish.britishcouncil.org/general-english/audio-series/podcasts">A2 to B1 podcasts ${icon('external', 'icon-sm')}</a>` : ''}
+    </div>
+    <div class="field"><label for="notes">Your notes</label><textarea id="notes" placeholder="Write your answer or notes here…"></textarea><span class="saved">Saved automatically</span></div>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="done">${isDone ? 'Undo completion' : 'Mark complete'}</button>
+      <button type="button" class="btn btn-quiet" onclick="add()">Add a card</button>
+      <button type="button" class="btn btn-quiet" id="coach">${icon('copy', 'icon-sm')}Copy prompt for ChatGPT</button>
+    </div>
+  </div>`);
+  $('notes').value = day.notes[i] || '';
+  $('notes').oninput = e => { day.notes[i] = e.target.value; save(); };
+  $('done').onclick = () => { day.done = isDone ? day.done.filter(x => x !== i) : [...day.done, i]; finish(); toast(isDone ? 'Marked as not done' : 'Task completed'); };
+  $('coach').onclick = async () => {
+    const p = 'Coach me at ' + db.level + ' in English ' + s + '. ' + name + '. ' + body + ' Correct my grammar and vocabulary, explain each correction, and suggest three Leitner cards with examples. Ask for missing context. My notes: ' + $('notes').value;
+    try { await navigator.clipboard.writeText(p); toast('Prompt copied. Paste it into ChatGPT.'); }
+    catch { prompt('Copy this prompt', p); }
+  };
+}
+
+/* ---------- Cards ---------- */
+function add(i = -1) {
+  const isNew = i < 0, c = isNew ? {} : db.cards[i];
+  pop(isNew ? 'Add card' : 'Edit card', `<form id="editor" class="dialog-body form" autocomplete="off">
+    <fieldset><legend>Card type</legend>
+      <div class="segmented">${['Word', 'Expression', 'Grammar', 'Sentence'].map(q => `<label><input type="radio" name="q" value="${q}" ${(c.q || 'Word') === q ? 'checked' : ''}>${q}</label>`).join('')}</div>
+    </fieldset>
+    <label class="field"><span>Word or prompt</span><input class="input" name="w" required></label>
+    <label class="field"><span>Meaning or answer</span><textarea name="a" required></textarea></label>
+    <label class="field"><span>Your example sentence <small>(optional)</small></span><input class="input" name="e"></label>
+    ${exampleHTML(c.w, true)}
+    <div class="actions"><button class="btn btn-primary">Save card</button>${isNew ? '' : `<button type="button" class="btn btn-danger" id="del">Delete</button>`}</div>
+  </form>`);
+  const f = $('editor');
+  for (const x of ['w', 'a', 'e']) f.elements[x].value = c[x] || '';
+  f.onsubmit = e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(f));
+    if (isNew) db.cards.push({ ...data, b: 1, d: date() }); else Object.assign(c, data);
+    finish();
+    toast(isNew ? 'Card added' : 'Card saved');
+  };
+  if (!isNew) {
+    const del = $('del');
+    del.onclick = () => {
+      if (del.dataset.arm) { db.cards.splice(i, 1); finish(); toast('Card deleted'); }
+      else {
+        del.dataset.arm = '1';
+        del.textContent = 'Confirm delete';
+        setTimeout(() => { delete del.dataset.arm; del.textContent = 'Delete'; }, 4000);
+      }
+    };
+  }
+}
+
+/* ---------- Review with a flipping flashcard ---------- */
+function review() {
+  const queue = due(), c = queue[0];
+  if (!c) { finish(); toast('Review finished for today'); return; }
+  if (!$('modal').open || !reviewTotal) reviewTotal = queue.length;
+  const next = [1, 3, 7, 14, 30, 30][c.b];
+  const chips = `<span class="chips"><span class="chip">${esc(c.q)}</span><span class="chip">Box ${c.b}</span></span>`;
+  pop(`${queue.length} left to review`, `<div class="dialog-body review">
+    <div class="review-progress" aria-hidden="true"><i style="width:${Math.round((reviewTotal - queue.length) / reviewTotal * 100)}%"></i></div>
+    <div class="flashcard" id="card"><div class="flashcard-inner">
+      <button type="button" class="face front" id="front" aria-label="Show answer">
+        ${chips}
+        <span class="prompt" dir="auto">${esc(c.w)}</span>
+        <span class="hint">Press Space or click the card to flip</span>
+      </button>
+      <div class="face back" id="back" tabindex="-1" inert>
+        ${chips}
+        <p class="answer" dir="auto">${esc(c.a)}</p>
+        ${c.e ? `<p class="own" dir="auto">${esc(c.e)}</p>` : ''}
+        ${exampleHTML(c.w, true)}
+        <div class="review-actions">
+          <button type="button" class="btn btn-miss" id="miss"><span><kbd>1</kbd>Missed</span><small>Back to box 1</small></button>
+          <button type="button" class="btn btn-primary" id="right"><span><kbd>2</kbd>Remembered</span><small>Next review in ${next} day${next === 1 ? '' : 's'}</small></button>
+        </div>
+      </div>
+    </div></div>
+  </div>`);
+  const card = $('card'), front = $('front'), back = $('back'), flipped = () => card.classList.contains('is-flipped');
+  const flip = () => { const on = card.classList.toggle('is-flipped'); front.inert = on; back.inert = !on; (on ? back : front).focus({ preventScroll: true }); };
+  front.onclick = flip;
+  back.onclick = e => { if (!e.target.closest('button')) flip(); };
+  const answer = ok => {
+    c.b = ok ? Math.min(5, c.b + 1) : 1;
+    c.d = date([1, 3, 7, 14, 30][c.b - 1]);
+    daily().reviews++;
+    save(); show(); review();
+  };
+  $('miss').onclick = () => answer(false);
+  $('right').onclick = () => answer(true);
+  $('modal').onkeydown = e => {
+    if (e.target.closest('button')) return; // buttons handle their own Space/Enter
+    if (e.key === ' ') { e.preventDefault(); flip(); }
+    else if (e.key === '1' && flipped()) answer(false);
+    else if (e.key === '2' && flipped()) answer(true);
+  };
+  front.focus({ preventScroll: true });
+}
+
+/* ---------- Progress ---------- */
+function streak() {
+  const active = d => { const x = db.days[d]; return x && (x.done.length || x.reviews); };
+  let s = 0, d = date();
+  if (!active(d)) d--;
+  while (active(d)) { s++; d--; }
+  return s;
+}
+
+function heatmap() {
+  const today = date(), dow = (new Date(today * 86400000).getUTCDay() + 6) % 7; // Monday = 0
+  const start = today - dow - 7 * 19; // 20 weeks ending this week
+  let cells = '';
+  for (let w = 0; w < 20; w++) for (let r = 0; r < 7; r++) {
+    const d = start + w * 7 + r;
+    if (d > today) { cells += '<i data-future></i>'; continue; }
+    const x = db.days[d], level = x ? x.done.length : 0;
+    cells += `<i data-l="${level}" title="${level ? `${level} of 4 skills on ${fmtLong(d)}` : `No practice on ${fmtLong(d)}`}"></i>`;
+  }
+  const activeDays = Object.keys(db.days).filter(d => { const x = db.days[d]; return x && (x.done.length || x.reviews); }).length;
+  return `<div class="heatmap-wrap" role="img" aria-label="Activity over the last 20 weeks: ${activeDays} days with practice">
+      <div class="heatmap-days" aria-hidden="true"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>
+      <div class="heatmap" aria-hidden="true">${cells}</div>
+    </div>
+    <div class="legend" aria-hidden="true">Less <i></i><i></i><i></i><i></i> More</div>`;
+}
+
+function progressHTML() {
+  const cards = activeCards(), dueN = due().length, intervals = [1, 3, 7, 14, 30];
+  const boxes = intervals.map((_, i) => cards.filter(c => c.b === i + 1).length);
+  const days = Object.keys(db.days).map(Number).filter(d => db.days[d].done.length || db.days[d].reviews).sort((a, b) => b - a);
+  const reviews = days.reduce((s, d) => s + db.days[d].reviews, 0);
+  const max = Math.max(1, ...boxes);
+  const streakN = streak();
+  return `
+  <div class="page-head">
+    <div><h1>Progress</h1><p class="date">${streakN ? `${streakN}-day streak` : 'Start a streak today'}</p></div>
+    <div class="actions">
+      <button type="button" class="btn btn-quiet" onclick="backup()">${icon('download')}Export data</button>
+      <button type="button" class="btn btn-quiet" onclick="importData()">${icon('upload')}Import data</button>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><b>${cards.length}</b><span>cards in review</span></div>
+    <div class="stat"><b>${dueN}</b><span>due today</span></div>
+    <div class="stat"><b>${reviews}</b><span>reviews done</span></div>
+    <div class="stat"><b>${days.length}</b><span>days practised</span></div>
+  </div>
+  <div class="section-head"><h2>Leitner boxes</h2></div>
+  <section class="panel">
+    <div class="boxes">${boxes.map((n, i) => `<div class="box ${n === max && n > 0 ? 'hot' : ''}" style="min-height:${56 + Math.round(n / max * 110)}px" title="Box ${i + 1}: ${n} card${n === 1 ? '' : 's'}"><b>${n}</b><small>Box ${i + 1}</small><small><span class="long">${intervals[i]} day${intervals[i] === 1 ? '' : 's'}</span><span class="short">${intervals[i]}d</span></small></div>`).join('')}</div>
+    <p style="margin:16px 0 0">A correct answer moves a card to the next box; a missed card goes back to box 1. Each box waits longer before its cards come due again.</p>
+  </section>
+  <div class="section-head"><h2>Last 20 weeks</h2></div>
+  <section class="panel">${heatmap()}</section>
+  <div class="section-head"><h2>History</h2></div>
+  <section class="panel">${days.length
+    ? `<div class="history">${days.map(d => { const x = db.days[d]; return `<div class="day"><span class="d">${fmtLong(d)}</span><span class="what">${x.done.map(i => `<span>${skills[i]}</span>`).join('') || '<span class="muted">No skills</span>'}<span class="muted">${x.reviews} review${x.reviews === 1 ? '' : 's'}</span></span></div>`; }).join('')}</div>`
+    : `<div class="empty"><b>No history yet</b>Completed skills and reviews will appear here.</div>`}</section>`;
+}
+
+function backup() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' }));
+  a.download = 'folio.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('Exported folio.json');
+}
+
+/* ---------- Import a backup (merge or replace) ---------- */
+function importData() {
+  pop('Import data', `<div class="dialog-body form">
+    <p class="body">Restore cards and history from a Folio backup. Choose the <code>folio.json</code> file you exported, then decide how to apply it.</p>
+    <label class="btn btn-quiet" for="import-file">${icon('upload')}Choose a backup file</label>
+    <input type="file" id="import-file" class="visually-hidden" accept=".json,application/json" aria-label="Choose a backup file">
+    <div class="import-summary" id="import-summary" aria-live="polite"></div>
+  </div>`);
+  $('import-file').onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    let data = null;
+    try { data = JSON.parse(await file.text()); } catch { data = null; }
+    if (!validBackup(data)) {
+      $('import-summary').innerHTML = `<p class="error">“${esc(file.name)}” isn’t a Folio backup. Choose the <code>folio.json</code> file you exported.</p>`;
+      return;
+    }
+    const days = Object.keys(data.days).length;
+    $('import-summary').innerHTML = `<p><b>${esc(file.name)}</b>: ${nf.format(data.cards.length)} cards, ${nf.format(days)} day${days === 1 ? '' : 's'} of history${data.level ? `, level ${esc(data.level)}` : ''}.</p>
+      <div class="segmented" role="radiogroup" aria-label="How to apply the backup">
+        <label><input type="radio" name="importMode" value="merge" checked>Merge with existing data</label>
+        <label><input type="radio" name="importMode" value="replace">Replace all data</label>
+      </div>
+      <div class="actions"><button type="button" class="btn btn-primary" id="import-go">Import</button></div>`;
+    $('import-go').onclick = () => applyBackup(data, document.querySelector('input[name="importMode"]:checked').value);
+  };
+}
+
+function validBackup(d) {
+  return !!d && typeof d === 'object' && Array.isArray(d.cards)
+    && d.cards.every(c => c && typeof c.w === 'string' && typeof c.a === 'string')
+    && !!d.days && typeof d.days === 'object';
+}
+
+function applyBackup(data, mode) {
+  const cards = data.cards.map(c => ({ ...c, q: c.q || 'Word', e: c.e || '', b: c.b || 1, d: c.d || date() }));
+  if (mode === 'replace') {
+    db = { level: data.level || db.level, cards, days: data.days };
+  } else {
+    const key = c => (c.w + '|' + c.a).trim().toLowerCase();
+    const have = new Set(db.cards.map(key));
+    for (const c of cards) if (!have.has(key(c))) { db.cards.push(c); have.add(key(c)); }
+    for (const [day, x] of Object.entries(data.days)) {
+      if (!x) continue;
+      const cur = db.days[day] ??= { done: [], reviews: 0, notes: {} };
+      cur.done = [...new Set([...(cur.done || []), ...(x.done || [])])];
+      cur.reviews = Math.max(cur.reviews || 0, x.reviews || 0);
+      cur.notes = { ...(x.notes || {}), ...(cur.notes || {}) };
+    }
+  }
+  save();
+  finish();
+  toast(`Imported ${nf.format(cards.length)} cards and ${nf.format(Object.keys(data.days).length)} days of history`);
+}
+
+/* ---------- Keyboard: "/" focuses the Library search ---------- */
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && tab === 1 && !$('modal').open && !e.target.closest('input, textarea, select')) { e.preventDefault(); $('query').focus(); }
+});
+
+const initial = tabs.indexOf(location.hash.slice(1));
+show(initial >= 0 ? initial : 1, false);
+setInterval(() => { if (!$('modal').open && tab === 0) show(); }, 60000);
+</script>
+</body>
+</html>
