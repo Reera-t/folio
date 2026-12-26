@@ -3,6 +3,7 @@
    and the helpers in index.html (db, $, esc, date, nf, icon, pop, add, fmtDate). */
 
 const PAGE = 30;
+let pageOffset = 0;
 
 function levelBadge(level) {
   return `<span class="badge ${level}">${level}</span>`;
@@ -42,7 +43,7 @@ function library() {
   <div class="page-head">
     <div><h1>Library</h1><p class="subtitle">${nf.format(glossary.length)} entries with Persian translations and estimated CEFR levels</p></div>
   </div>
-  <div class="search">${icon('search')}<input id="query" class="input" type="search" aria-label="Search the library" placeholder="Try vulnerability, work-life balance or پیشرفت…" autocomplete="off" oninput="searchLibrary()"><kbd aria-hidden="true">/</kbd></div>
+  <div class="search">${icon('search')}<input id="query" class="input" type="search" aria-label="Search the library" placeholder="Search English or فارسی" autocomplete="off" oninput="searchLibrary()"><kbd aria-hidden="true">/</kbd></div>
   <div class="filters">
     <div class="field"><span id="scope-label">Show</span>
       <div class="segmented" role="radiogroup" aria-labelledby="scope-label">${scopes.map(([name, count], i) => `<label><input type="radio" name="scope" value="${i}" ${i === scope ? 'checked' : ''} onchange="searchLibrary()">${name}${count ? ` <span class="n" ${i === 3 ? 'id="n-cards"' : ''}>${nf.format(count())}</span>` : ''}</label>`).join('')}</div>
@@ -62,6 +63,7 @@ const scopeValue = () => +document.querySelector('input[name="scope"]:checked').
 function searchLibrary(offset = 0) {
   const term = $('query').value.trim().toLowerCase(), scope = scopeValue(), src = +$('source').value, level = $('filterLevel').value;
   $('filterLevel').disabled = scope === 2;
+  pageOffset = offset;
   const accepts = w => !level || examples.get(w)?.[0] === level;
   const match = (...parts) => parts.join(' ').toLowerCase().includes(term);
   const results = [];
@@ -82,6 +84,7 @@ function searchLibrary(offset = 0) {
   collect(glossary, 1);
   collect(exchanges, 2);
 
+  if (offset && offset >= results.length) return searchLibrary(offset - PAGE);
   const from = results.length ? offset + 1 : 0, to = Math.min(offset + PAGE, results.length);
   $('count').textContent = `${nf.format(results.length)} result${results.length === 1 ? '' : 's'}`;
   let html = results.slice(offset, offset + PAGE).map(f => f()).join('');

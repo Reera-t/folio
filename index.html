@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" id="theme-color" content="#f4f6f4">
-<title>Library · Folio</title>
+<meta name="theme-color" id="theme-color" content="#ffffff">
+<title>Today · Folio</title>
 <script>
 // Resolve the theme before first paint so there is no flash of the wrong theme.
 (function () {
@@ -43,7 +43,7 @@
 </div>
 
 <dialog id="modal"></dialog>
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="toast" id="toast" popover="manual" role="status" aria-live="polite"></div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-today" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4"/></symbol>
@@ -115,13 +115,13 @@ function show(t = tab, updateHash = true) {
   document.title = `${['Today', 'Library', 'Progress'][t]} · Folio`;
   if (t === 0) $('page').innerHTML = todayHTML();
   else if (t === 1) library();
-  else $('page').innerHTML = progressHTML();
+  else { $('page').innerHTML = progressHTML(); const hm = document.querySelector('.heatmap-wrap'); hm.scrollLeft = hm.scrollWidth; }
   // Sync the URL. The hashchange handler then sees the tab is already current and does nothing.
   if (updateHash && location.hash !== hash) location.hash = hash;
 }
 window.addEventListener('hashchange', () => {
   const i = tabs.indexOf(location.hash.slice(1));
-  if (i >= 0 && i !== tab) show(i, false);
+  if (i >= 0 && i !== tab) { $('modal').close(); show(i, false); }
 });
 // Deep link from Today's "See all cards" into the Library with the cards scope selected.
 let pendingScope = null;
@@ -130,7 +130,7 @@ function openLibrary(scope) { pendingScope = scope; if (location.hash === '#libr
 /* ---------- Theme ---------- */
 function applyTheme(theme, persist) {
   document.documentElement.dataset.theme = theme;
-  $('theme-color').content = theme === 'dark' ? '#0e1412' : '#f4f6f4';
+  $('theme-color').content = theme === 'dark' ? '#181b2e' : '#ffffff';
   const label = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
   $('theme-toggle').setAttribute('aria-label', label);
   if (persist) localStorage.setItem('folio-theme', theme);
@@ -145,6 +145,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
 function toast(message) {
   const el = $('toast');
   el.textContent = message;
+  el.hidePopover?.();
+  el.showPopover?.();
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
@@ -159,7 +161,7 @@ function pop(title, html) {
   m.showModal();
   m.scrollTop = 0;
 }
-function finish() { save(); $('modal').close(); reviewTotal = 0; show(); }
+function finish() { save(); $('modal').close(); reviewTotal = 0; if (tab === 1 && $('query')) { searchLibrary(pageOffset); $('n-cards').textContent = nf.format(activeCards().length); } else show(); }
 
 /* ---------- Today ---------- */
 function levelControl() {
@@ -450,6 +452,7 @@ function applyBackup(data, mode) {
       cur.notes = { ...(x.notes || {}), ...(cur.notes || {}) };
     }
   }
+  for (const k in db.days) db.days[k] = { done: [], reviews: 0, notes: {}, ...db.days[k] };
   save();
   finish();
   toast(`Imported ${nf.format(cards.length)} cards and ${nf.format(Object.keys(data.days).length)} days of history`);
@@ -461,8 +464,9 @@ document.addEventListener('keydown', e => {
 });
 
 const initial = tabs.indexOf(location.hash.slice(1));
-show(initial >= 0 ? initial : 1, false);
-setInterval(() => { if (!$('modal').open && tab === 0) show(); }, 60000);
+show(initial >= 0 ? initial : 0, false);
+let shownDay = date();
+setInterval(() => { if (!$('modal').open && date() !== shownDay) { shownDay = date(); show(); } }, 60000);
 </script>
 </body>
 </html>
