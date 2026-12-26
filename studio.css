@@ -795,6 +795,14 @@ legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600; colo
 .import-summary .error { color: var(--danger); }
 .import-summary code, .form code { font: inherit; padding: 1px 5px; border-radius: 5px; background: var(--surface-2); }
 
+/* Sync */
+.sync-state { margin: -8px 0 16px; font-size: 13px; color: var(--ink-3); }
+.sync-state:empty { display: none; }
+.sync-help { margin: 0 0 20px; padding-left: 20px; color: var(--ink-2); }
+.sync-help li { margin-bottom: 8px; }
+.sync-status { min-height: 20px; margin: 16px 0 0; color: var(--ink-3); font-size: 14px; }
+.sync-status:not(:empty) { color: var(--ink-2); }
+
 /* ---------- Flashcard ---------- */
 .review-progress { height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; margin-bottom: var(--sp-5); }
 .review-progress i { display: block; height: 100%; background: var(--brand); transition: width var(--dur) var(--ease-out); }

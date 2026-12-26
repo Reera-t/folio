@@ -1,0 +1,297 @@
+/* Private cross-device sync through a GitHub Gist.
+   The token is stored only in this browser's localStorage, never in the repository.
+   Sync is three-way: local data, the last synced snapshot and the remote Gist.
+   Each record carries an update timestamp; deletions are carried as tombstones. */
+
+const SYNC = {
+  tokenKey: 'folio-sync-token',
+  gistKey: 'folio-sync-gist',
+  stateKey: 'folio-sync-state',
+  deviceKey: 'folio-device-id',
+  description: 'Folio private sync',
+  file: 'folio.json',
+  status: 'off',
+  lastSync: 0,
+  busy: false,
+  queued: false,
+  error: ''
+};
+
+let syncStore = (() => {
+  try { return { base: null, deleted: { cards: {}, words: {} }, levelTime: 0, ...JSON.parse(localStorage.getItem(SYNC.stateKey) || '{}') }; }
+  catch { return { base: null, deleted: { cards: {}, words: {} }, levelTime: 0 }; }
+})();
+syncStore.deleted ??= { cards: {}, words: {} };
+syncStore.deleted.cards ??= {};
+syncStore.deleted.words ??= {};
+const clone = x => JSON.parse(JSON.stringify(x));
+const syncToken = () => localStorage.getItem(SYNC.tokenKey) || '';
+const syncConnected = () => !!syncToken();
+const deviceId = () => {
+  let id = localStorage.getItem(SYNC.deviceKey);
+  if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); localStorage.setItem(SYNC.deviceKey, id); }
+  return id;
+};
+const saveSyncStore = () => localStorage.setItem(SYNC.stateKey, JSON.stringify(syncStore));
+const syncWordKey = w => String(w || '').trim().toLowerCase();
+const withoutTime = x => { const { u, ...rest } = x || {}; return JSON.stringify(rest); };
+
+function payloadFrom(data, deleted, levelTime, savedAt = Date.now()) {
+  return { app: 'folio', version: 1, savedAt, deviceId: deviceId(), db: clone(data), deleted: clone(deleted), levelTime };
+}
+
+async function gistAPI(path, options = {}) {
+  const response = await fetch('https://api.github.com' + path, {
+    ...options,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: 'Bearer ' + syncToken(),
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.headers || {})
+    },
+    signal: AbortSignal.timeout(15000)
+  });
+  const text = await response.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  if (!response.ok) {
+    const error = new Error(response.status === 401 ? 'GitHub rejected the token. Check that it is valid and has the gist scope.'
+      : response.status === 403 ? 'GitHub refused the request. Check the token’s gist permission or try again later.'
+      : response.status === 404 ? 'The sync Gist was not found.'
+      : response.status === 412 ? 'The Gist changed on another device. Syncing again.'
+      : `GitHub sync failed (${response.status}).`);
+    error.status = response.status;
+    throw error;
+  }
+  return { data, etag: response.headers.get('ETag') || '' };
+}
+
+async function findGist() {
+  const stored = localStorage.getItem(SYNC.gistKey);
+  if (stored) {
+    try { return (await gistAPI('/gists/' + stored)).data; } catch (e) { if (e.status !== 404) throw e; }
+  }
+  const { data } = await gistAPI('/gists?per_page=100');
+  return data.find(g => g.description === SYNC.description) || null;
+}
+
+async function fetchRemote() {
+  const gist = await findGist();
+  if (!gist) return null;
+  localStorage.setItem(SYNC.gistKey, gist.id);
+  const { data, etag } = await gistAPI('/gists/' + gist.id);
+  const file = data.files[SYNC.file];
+  let payload = null;
+  if (file) {
+    let text = file.content;
+    if (file.truncated && file.raw_url) text = await (await fetch(file.raw_url)).text();
+    try { payload = JSON.parse(text); } catch { payload = null; }
+  }
+  return { id: gist.id, etag, payload: payload?.db ? payload : null };
+}
+
+/* Merge local changes with remote changes since the last common snapshot. */
+function mergePayload(base, remote, localData, firstSync) {
+  const now = Date.now();
+  const baseDb = base?.db || { cards: [], words: [], days: {} };
+  const remoteDb = remote?.db || null;
+  const remoteDeleted = remote?.deleted || { cards: {}, words: {} };
+  const mergedDeleted = { cards: {}, words: {} };
+  const merged = { level: localData.level, cards: [], words: [], days: {} };
+
+  for (const type of ['cards', 'words']) {
+    const localItems = localData[type] || [];
+    const baseItems = new Map((baseDb[type] || []).map(x => [syncWordKey(x.w), x]));
+    const localMap = new Map(localItems.map(x => [syncWordKey(x.w), x]));
+    const remoteMap = new Map((remoteDb?.[type] || []).map(x => [syncWordKey(x.w), x]));
+    const keys = new Set([...baseItems.keys(), ...localMap.keys(), ...remoteMap.keys(), ...Object.keys(syncStore.deleted[type]), ...Object.keys(remoteDeleted[type] || {})]);
+    for (const key of keys) {
+      const b = baseItems.get(key), l0 = localMap.get(key), r0 = remoteMap.get(key);
+      let l = l0 ? { ...l0 } : null, r = r0 ? { ...r0 } : null;
+      const localChanged = !!l && (!b || withoutTime(l) !== withoutTime(b));
+      const remoteChanged = !!r && (!b || withoutTime(r) !== withoutTime(b));
+      if (l && localChanged) l.u = now;
+      else if (l) l.u = l.u || b?.u || 0;
+      if (r) r.u = r.u || b?.u || remote?.savedAt || 0;
+
+      // A local deletion only counts after this device has completed one sync.
+      if (!l && b && !firstSync) syncStore.deleted[type][key] = syncStore.deleted[type][key] || now;
+      const localDel = syncStore.deleted[type][key] || 0;
+      const remoteDel = remoteDeleted[type]?.[key] || 0;
+      let chosen = null;
+      if (l && r) chosen = localChanged && !remoteChanged ? l : !localChanged && remoteChanged ? r : (l.u >= r.u ? l : r);
+      else if (l) chosen = remoteDel > l.u && !localChanged ? null : l;
+      else if (r) chosen = localDel >= r.u ? null : r;
+
+      if (chosen && chosen.u >= Math.max(localDel, remoteDel)) {
+        delete syncStore.deleted[type][key];
+        merged[type].push(chosen);
+      } else {
+        const time = Math.max(localDel, remoteDel);
+        if (time) mergedDeleted[type][key] = time;
+        if (remoteDel && !localDel) syncStore.deleted[type][key] = remoteDel;
+      }
+    }
+  }
+
+  // Practice days are additive: completed skills are a union, reviews keep the higher count.
+  const dayKeys = new Set([...Object.keys(baseDb.days || {}), ...Object.keys(localData.days || {}), ...Object.keys(remoteDb?.days || {})]);
+  for (const key of dayKeys) {
+    const b = baseDb.days?.[key], l = localData.days?.[key], r = remoteDb?.days?.[key];
+    const localChanged = !!l && JSON.stringify(l) !== JSON.stringify(b);
+    const remoteChanged = !!r && JSON.stringify(r) !== JSON.stringify(b);
+    let day = localChanged && !remoteChanged ? l : !localChanged && remoteChanged ? r : null;
+    if (!day && l && r) {
+      const localNewer = (l.u || 0) >= (r.u || 0);
+      day = {
+        done: [...new Set([...(r.done || []), ...(l.done || [])])],
+        reviews: Math.max(l.reviews || 0, r.reviews || 0),
+        notes: localNewer ? { ...(r.notes || {}), ...(l.notes || {}) } : { ...(l.notes || {}), ...(r.notes || {}) },
+        u: Math.max(l.u || 0, r.u || 0)
+      };
+    } else day ||= l || r || b;
+    if (!day) continue;
+    if (localChanged) day.u = now;
+    day = { done: [], reviews: 0, notes: {}, ...day };
+    merged.days[key] = day;
+  }
+
+  // Level is last-write-wins using the time it changed.
+  if (localData.level !== baseDb.level) syncStore.levelTime = now;
+  if ((remote?.levelTime || 0) > syncStore.levelTime && remoteDb?.level) merged.level = remoteDb.level;
+  return payloadFrom(merged, mergedDeleted, Math.max(syncStore.levelTime, remote?.levelTime || 0), now);
+}
+
+function samePayload(a, b) {
+  if (!a || !b) return false;
+  return JSON.stringify({ ...a, savedAt: 0, deviceId: '' }) === JSON.stringify({ ...b, savedAt: 0, deviceId: '' });
+}
+
+function updateSyncUI() {
+  const el = $('sync-state');
+  if (el) el.textContent = SYNC.error || (SYNC.busy ? 'Syncing…' : SYNC.lastSync ? `Synced ${new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(SYNC.lastSync)}` : syncConnected() ? 'Not synced yet' : 'Sync is off');
+  const status = $('sync-status');
+  if (status) status.textContent = SYNC.error || (SYNC.busy ? 'Syncing…' : SYNC.lastSync ? `Last synced ${new Date(SYNC.lastSync).toLocaleString('en-GB')}` : syncConnected() ? 'Connected, not synced yet.' : '');
+}
+
+function queueSync() {
+  if (!syncConnected()) return;
+  clearTimeout(queueSync.timer);
+  queueSync.timer = setTimeout(() => syncNow(), 1600);
+}
+
+async function syncNow({ manual = false } = {}) {
+  if (!syncConnected()) return;
+  if (SYNC.busy) { SYNC.queued = true; return; }
+  SYNC.busy = true;
+  SYNC.error = '';
+  updateSyncUI();
+  try {
+    let remote = await fetchRemote();
+    const firstSync = !syncStore.base;
+    const base = syncStore.base || remote?.payload || null;
+    const merged = mergePayload(base, remote?.payload || null, db, firstSync);
+    let id = remote?.id;
+    if (!remote || !samePayload(merged, remote.payload)) {
+      const body = JSON.stringify({ description: SYNC.description, public: false, files: { [SYNC.file]: { content: JSON.stringify(merged, null, 2) } } });
+      try {
+        const result = id
+          ? await gistAPI('/gists/' + id, { method: 'PATCH', body, headers: remote.etag ? { 'If-Match': remote.etag } : {} })
+          : await gistAPI('/gists', { method: 'POST', body });
+        id = result.data.id;
+      } catch (e) {
+        if (e.status === 412) {
+          // Another device wrote between our read and write: fetch and merge once more.
+          remote = await fetchRemote();
+          const retry = mergePayload(syncStore.base || remote?.payload || null, remote?.payload || null, db, !syncStore.base);
+          const result = await gistAPI('/gists/' + remote.id, { method: 'PATCH', body: JSON.stringify({ files: { [SYNC.file]: { content: JSON.stringify(retry, null, 2) } } }) });
+          Object.assign(merged, retry);
+          id = result.data.id;
+        } else throw e;
+      }
+    }
+    localStorage.setItem(SYNC.gistKey, id);
+    db = merged.db;
+    localStorage.setItem('folio1', JSON.stringify(db)); // no save(), so this does not queue another sync
+    syncStore.base = clone(merged);
+    syncStore.levelTime = merged.levelTime;
+    saveSyncStore();
+    SYNC.lastSync = Date.now();
+    SYNC.error = '';
+    if (manual) toast('Synced with your private GitHub Gist');
+    if (!$('modal').open) {
+      if (tab === 1 && $('query')) { searchLibrary(pageOffset); refreshCounts(); }
+      else if (tab !== 1) show(tab, false);
+    }
+  } catch (e) {
+    SYNC.error = e.message || 'Sync failed. Check your connection and try again.';
+    if (manual) toast(SYNC.error);
+  } finally {
+    SYNC.busy = false;
+    updateSyncUI();
+    if (SYNC.queued) { SYNC.queued = false; queueSync(); }
+  }
+}
+
+async function connectSync(token, button) {
+  token = token.trim();
+  if (!token) { $('sync-status').textContent = 'Paste a GitHub token first.'; return; }
+  button.disabled = true;
+  button.textContent = 'Connecting…';
+  const previous = syncToken();
+  localStorage.setItem(SYNC.tokenKey, token);
+  SYNC.error = '';
+  try {
+    await gistAPI('/user');
+    await findGist();
+    await syncNow({ manual: true });
+    if (SYNC.error) throw new Error(SYNC.error);
+    syncDialog();
+  } catch (e) {
+    if (!previous) localStorage.removeItem(SYNC.tokenKey); else localStorage.setItem(SYNC.tokenKey, previous);
+    $('sync-status').textContent = e.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Connect sync';
+  }
+}
+
+function disconnectSync() {
+  for (const key of [SYNC.tokenKey, SYNC.gistKey, SYNC.stateKey]) localStorage.removeItem(key);
+  syncStore = { base: null, deleted: { cards: {}, words: {} }, levelTime: 0 };
+  SYNC.lastSync = 0;
+  SYNC.error = '';
+  toast('Sync disconnected on this device. Your Gist and local data are unchanged.');
+  syncDialog();
+}
+
+function syncDialog() {
+  const connected = syncConnected(), gist = localStorage.getItem(SYNC.gistKey);
+  pop('Sync', `<div class="dialog-body form sync-panel">
+    ${connected ? `
+      <p class="body">Your words, cards and history sync automatically through a private GitHub Gist. Only you can see it.</p>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" onclick="syncNow({manual:true})">${svg('cloud')}Sync now</button>
+        ${gist ? `<a class="btn btn-quiet" href="https://gist.github.com/${gist}" target="_blank" rel="noopener">Open private Gist ${icon('external', 'icon-sm')}</a>` : ''}
+        <button type="button" class="btn btn-danger" onclick="disconnectSync()">Disconnect this device</button>
+      </div>` : `
+      <p class="body">Folio saves data in each browser. Connect a private GitHub Gist to keep your words, cards and history in sync on every device.</p>
+      <ol class="sync-help">
+        <li><a href="https://github.com/settings/tokens/new?scopes=gist&description=Folio%20sync" target="_blank" rel="noopener">Create a GitHub token with only the gist scope</a>.</li>
+        <li>Paste it here on each device. It stays in that browser and is never added to the Folio repository.</li>
+      </ol>
+      <label class="field"><span>GitHub token (gist scope only)</span><input class="input" id="sync-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your token…"></label>
+      <div class="actions"><button type="button" class="btn btn-primary" onclick="connectSync($('sync-token').value, this)">${svg('cloud')}Connect sync</button></div>`}
+    <p id="sync-status" class="sync-status" aria-live="polite"></p>
+  </div>`);
+  updateSyncUI();
+}
+
+function initSync() {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+  addEventListener('online', () => syncNow());
+  setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
+  if (syncConnected()) syncNow();
+  updateSyncUI();
+}
