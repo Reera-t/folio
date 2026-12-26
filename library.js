@@ -10,16 +10,41 @@ function wordKey(w) {
   return root ? root[1] : words.map(x => x.replace(/(?<=\w{3})(ing|ed|es|s)$/, '').replace(/e$/, '')).join(' ');
 }
 
+// Phrases are grouped under a listed word they contain (digital literacy -> literacy),
+// otherwise with phrases sharing the same two-word head (come up with ideas / a plan).
+const STOP = /^(a|an|the|to|be|of|in|on|for|with|into|onto|someone|something|somebody|one|one's|your|their|my|his|her|its|as|at|by|from|up|out|down|off|away|back|this|that|these|those|it|is|are|was|were|or|and)$/;
+const stem = s => s.replace(/(ing|ed|es|s)$/, '');
+const faKey = fa => fa.replace(/[\s\u200c.،؛]/g, '');
+
 // One entry per word family or identical Persian meaning; the others become "also".
 const vocab = (() => {
-  const out = [], seen = new Map();
+  const out = [], seen = new Map(), singles = new Map(), curated = new Set();
   const extra = phrases.flatMap(([w, fa, re]) => { const x = sentencesFor(re, 1)[0]; return x ? [[w, fa, ['C1', x[1], x[2]]]] : []; });
   for (const [w, fa, ex] of [...glossary.map(([w, fa]) => [w, fa, examples.get(w)]), ...extra]) {
-    const keys = [wordKey(w), fa.replace(/[\s\u200c.،؛]/g, '')];
+    const keys = [wordKey(w), faKey(fa)];
     const hit = keys.map(k => seen.get(k)).find(Boolean);
-    const item = hit || { w, fa, ex, also: [] };
-    if (!hit) out.push(item); else if (w.toLowerCase() !== item.w.toLowerCase()) item.also.push(w);
+    const item = hit || { w, fa, ex, also: [], phrases: [] };
+    if (!hit) { out.push(item); if (extra.some(e => e[0] === w)) curated.add(item); }
+    else if (w.toLowerCase() !== item.w.toLowerCase()) item.also.push(w);
     keys.forEach(k => seen.set(k, item));
+    if (!w.includes(' ')) singles.set(w.toLowerCase(), item);
+  }
+  const singlesStem = new Map([...singles.keys()].map(k => [stem(k), k]));
+  const attach = (main, item) => { main.phrases.push([item.w, item.fa]); seen.set(wordKey(item.w), main); seen.set(faKey(item.fa), main); out.splice(out.indexOf(item), 1); };
+  const heads = new Map();
+  for (const item of out.slice()) {
+    if (curated.has(item) || !item.w.includes(' ')) continue;
+    const toks = item.w.toLowerCase().replace(/[^a-z'\- ]/g, ' ').split(' ').filter(Boolean);
+    const anchor = toks.map(t => singlesStem.get(stem(t))).find(Boolean);
+    if (anchor && singles.get(anchor) !== item) { attach(singles.get(anchor), item); continue; }
+    const head = toks.slice(0, 2).join(' ');
+    if (!heads.has(head)) heads.set(head, []);
+    heads.get(head).push(item);
+  }
+  for (const group of heads.values()) {
+    if (group.length < 2) continue;
+    const main = group.sort((a, b) => a.w.length - b.w.length)[0];
+    group.slice(1).forEach(x => attach(main, x));
   }
   return out;
 })();
@@ -37,9 +62,27 @@ function exampleHTML(word, showLevel = false, given) {
   return `<section class="example">${showLevel ? levelBadge(level) : ''}<p lang="en" dir="ltr">${esc(en)}</p>${fa ? `<p lang="fa" dir="rtl">${esc(fa)}</p>` : ''}</section>`;
 }
 
-const exchanges = lessons.flatMap(({ rows }, i) => rows.map(([q, ...rest], j) => [q, rest.join(' '), i, j]));
+/* ---------- Lessons: titles, and the speaking transcript shown as one conversation ---------- */
+const TRANSCRIPT = lessons.findIndex(l => l.title === 'IELTS Speaking Exercise Introduction');
+const exchanges = lessons.flatMap(({ rows }, i) => i === TRANSCRIPT
+  ? [['Speaking practice conversation', '', i, -1]]
+  : rows.map(([q, ...rest], j) => [q, rest.join(' '), i, j]));
+
+// A short title: the answer's own heading if it has one, otherwise the learner's question cleaned up.
+function lessonTitle(i, j) {
+  const [q, ...rest] = lessons[i].rows[j], a = rest.join('\n');
+  const heading = a.match(/^## (.+?)(?: —| \/)/m);
+  if (heading) return heading[1].replace(/\*\*/g, '').trim();
+  const mean = q.match(/^what(?:'s| is) the meaning of ["“']?(.+?)["”']?(?: in \w+)?\??$/i) || q.match(/^what (?:does|do) ["“']?(.+?)["”']? mean(?: in \w+)?\??$/i);
+  if (mean) return mean[1].trim();
+  const meta = /^(what does this mean\??|what'?s the meaning of|meaning of|meaning\??|explain the grammar( which is used here)?|provide a sample sentence( please)?|(please )?correct (this|these|the) (sentence|paragraph|sentences)s?:?|please (correct|explain)[^:]*:?|could you (explain|correct)[^:]*:?)\s*/i;
+  const lines = q.split('\n').map(s => s.trim()).filter(s => s && !/^[⭐🎧📝✅❌]/.test(s) && !meta.test(s));
+  let t = (lines[0] || q || '').replace(meta, '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().replace(/^["“]|["”]$/g, '').split(' — ')[0].trim();
+  if (t.length > 60) t = t.slice(0, 57).replace(/[,;:.]\s*$/, '') + '…';
+  return t || `Lesson ${j + 1}`;
+}
 const myWords = () => db.words ??= [];
-const allVocab = () => [...myWords().map(m => ({ w: m.w, fa: m.fa, note: m.a, ex: m.e ? ['New', m.e, ''] : null, also: [], mine: true })), ...vocab];
+const allVocab = () => [...myWords().map(m => ({ w: m.w, fa: m.fa, note: m.a, ex: m.e ? ['New', m.e, ''] : null, also: [], phrases: [], mine: true })), ...vocab];
 const scopes = [['Vocabulary', () => allVocab().length], ['Grammar', () => grammar.length], ['Lessons', () => exchanges.length], ['Cards', () => activeCards().length]];
 
 function library() {
@@ -69,7 +112,7 @@ function searchLibrary(offset = 0) {
   const match = (...p) => p.join(' ').toLowerCase().includes(term);
   const ok = lv => !level || lv === level;
   const list = [
-    () => allVocab().filter(v => ok(v.ex?.[0]) && match(v.w, v.fa, v.note, ...v.also, ...(v.ex || []))).map(v => () => vocabEntry(v)),
+    () => allVocab().filter(v => ok(v.ex?.[0]) && match(v.w, v.fa, v.note, ...v.also, ...v.phrases.flat(), ...(v.ex || []))).map(v => () => vocabEntry(v)),
     () => grammar.filter(g => match(g[0], g[1], g[2])).map(g => () => grammarEntry(g)),
     () => exchanges.filter(([q, a]) => match(q, a)).map(x => () => lessonEntry(x)),
     () => activeCards().filter(c => ok(examples.get(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c))
@@ -110,6 +153,7 @@ function vocabEntry(v) {
     ${v.fa ? `<span class="fa" lang="fa" dir="rtl">${esc(v.fa)}</span>` : ''}
     ${v.note ? `<p class="answer">${esc(v.note)}</p>` : v.mine ? '<p class="answer">Waiting for an update</p>' : ''}
     ${v.also.length ? `<p class="also">Also: ${esc(v.also.join(', '))}</p>` : ''}
+    ${v.phrases.length ? `<details class="phrases"><summary>${v.phrases.length} related phrase${v.phrases.length === 1 ? '' : 's'}</summary><ul>${v.phrases.map(([w, fa]) => `<li><span dir="auto">${esc(w)}</span>${fa ? `<span lang="fa" dir="rtl">${esc(fa)}</span>` : ''}</li>`).join('')}</ul></details>` : ''}
     ${v.ex ? exampleHTML(v.w, false, v.ex) : ''}
   </article>`;
 }
@@ -125,7 +169,10 @@ function grammarEntry([name, fa, note, re]) {
 }
 
 function lessonEntry([q, a, i, j]) {
-  return `<button type="button" class="entry entry-link" onclick="readLesson(${i},${j})"><span class="word" dir="auto">${esc((q || a).slice(0, 145))}</span></button>`;
+  if (j < 0) return `<button type="button" class="entry entry-link" onclick="readLesson(${i},${j})"><span class="word">${esc(q)}</span><small class="muted">A ${lessons[i].rows.length}-turn speaking practice session, shown as a conversation</small></button>`;
+  const title = lessonTitle(i, j), first = q.split('\n')[0].trim();
+  const teaser = first.length > title.length + 15 ? `<small class="muted" dir="auto">${esc(first.slice(0, 90))}</small>` : '';
+  return `<button type="button" class="entry entry-link" onclick="readLesson(${i},${j})"><span class="word" dir="auto">${esc(title)}</span>${teaser}</button>`;
 }
 
 function cardEntry(c) {
@@ -153,7 +200,7 @@ document.addEventListener('selectionchange', () => {
 });
 picker.onpointerdown = e => e.preventDefault();
 picker.onclick = () => {
-  const low = picked.toLowerCase(), exists = allVocab().some(v => [v.w, ...v.also].some(w => w.toLowerCase() === low));
+  const low = picked.toLowerCase(), exists = allVocab().some(v => [v.w, ...v.also, ...v.phrases.map(p => p[0])].some(w => w.toLowerCase() === low));
   if (!exists) { myWords().unshift({ w: picked, a: '', e: '', fa: '' }); save(); }
   getSelection().removeAllRanges();
   picker.hidden = true;
@@ -183,11 +230,11 @@ async function updateWords(button) {
 }
 
 /* ---------- Lesson reader ---------- */
+const inline = t => esc(t.replace(/^#+ /, ''))
+  .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+  .replace(/https?:\/\/[\w./?%&=+#~-]+/g, url => `<a href="${url}" target="_blank" rel="noreferrer noopener">${url}</a>`);
+const lang = t => /[\u0600-\u06FF]/.test(t) ? 'fa' : 'en';
 function formatLesson(s) {
-  const inline = t => esc(t.replace(/^#+ /, ''))
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/https?:\/\/[\w./?%&=+#~-]+/g, url => `<a href="${url}" target="_blank" rel="noreferrer noopener">${url}</a>`);
-  const lang = t => /[\u0600-\u06FF]/.test(t) ? 'fa' : 'en';
   const out = [];
   let rows = [];
   const flushTable = () => {
@@ -210,8 +257,10 @@ function formatLesson(s) {
 }
 
 function readLesson(i, j) {
+  if (j < 0) return readTranscript(i);
   const { rows } = lessons[i], [q, ...rest] = rows[j];
-  pop(`Lesson ${j + 1}`, `<div class="dialog-body reader">
+  pop(lessonTitle(i, j), `<div class="dialog-body reader">
+    <p class="muted" style="margin:0 0 12px">Lesson ${j + 1} of ${rows.length}</p>
     <p dir="auto" class="question"><b>${esc(q)}</b></p>
     ${formatLesson(rest.join('\n\n'))}
     <div class="actions" style="margin-top:24px">
@@ -219,4 +268,12 @@ function readLesson(i, j) {
       ${j + 1 < rows.length ? `<button type="button" class="btn btn-primary" onclick="readLesson(${i},${j + 1})">Next</button>` : ''}
     </div>
   </div>`);
+}
+
+// The speaking-practice rows are dialogue turns: the learner's line, then the coach's reply.
+function readTranscript(i) {
+  const rows = lessons[i].rows.filter(([q]) => q && q.trim());
+  pop(`Speaking practice, ${rows.length} turns`, `<div class="dialog-body dialogue">${rows.map(([q, ...rest]) => `
+    <div class="turn me" dir="auto"><span class="who">You</span><p>${esc(q.trim())}</p></div>
+    <div class="turn coach"><span class="who">Coach</span><p dir="auto" lang="${lang(rest.join(' '))}">${inline(rest.join(' '))}</p></div>`).join('')}</div>`);
 }
