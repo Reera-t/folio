@@ -52,6 +52,7 @@
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
   <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H6a4 4 0 0 1-.5-8A6 6 0 0 1 17 9a5 5 0 0 1 .5 10z"/><path d="M12 12v6M9.5 14.5L12 12l2.5 2.5"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V8M7 13l5-5 5 5M4 4h16"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
@@ -66,6 +67,7 @@
 <script src="pron.js"></script>
 <script src="extras.js"></script>
 <script src="library.js"></script>
+<script src="sync.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -97,7 +99,7 @@ const topics = ['A favourite place', 'A change of plans', 'Learning a skill', 'A
 const skillIcons = ['listen', 'read', 'write', 'speak'];
 const tabs = ['today', 'library', 'progress'];
 
-function save() { localStorage.setItem('folio1', JSON.stringify(db)); }
+function save() { localStorage.setItem('folio1', JSON.stringify(db)); queueSync(); }
 const daily = () => db.days[date()] ??= { done: [], reviews: 0, notes: {} };
 const due = () => activeCards().filter(c => c.d <= date() && c.a); // cards still waiting for a meaning are skipped
 const cardMeta = c => `${c.q}, box ${c.b}, ${c.a ? '' : 'meaning pending, '}${c.d <= date() ? 'due today' : 'due ' + fmtDate(c.d)}`;
@@ -359,10 +361,12 @@ function progressHTML() {
   <div class="page-head">
     <div><h1>Progress</h1><p class="date">${streakN ? `${streakN}-day streak` : 'Start a streak today'}</p></div>
     <div class="actions">
+      <button type="button" class="btn btn-quiet" onclick="syncDialog()">${icon('cloud')}Sync</button>
       <button type="button" class="btn btn-quiet" onclick="backup()">${icon('download')}Export data</button>
       <button type="button" class="btn btn-quiet" onclick="importData()">${icon('upload')}Import data</button>
     </div>
   </div>
+  <p class="sync-state" id="sync-state" aria-live="polite"></p>
   <div class="stats">
     <div class="stat"><b>${cards.length}</b><span>cards in review</span></div>
     <div class="stat"><b>${dueN}</b><span>due today</span></div>
@@ -455,6 +459,7 @@ document.addEventListener('keydown', e => {
 
 const initial = tabs.indexOf(location.hash.slice(1));
 show(initial >= 0 ? initial : 0, false);
+initSync();
 let shownDay = date();
 setInterval(() => { if (!$('modal').open && date() !== shownDay) { shownDay = date(); show(); } }, 60000);
 </script>
