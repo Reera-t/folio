@@ -1009,6 +1009,13 @@ main { max-width: 920px; margin: 0 auto; padding-inline: 24px; }
 .row-item .ipa { margin-left: 8px; }
 .face .ipa { font-size: 18px; margin-top: 2px; }
 
+/* Speaker button: British recording or text-to-speech */
+.speak { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: 4px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass, var(--surface)); color: var(--ink-3); cursor: pointer; transition: background-color var(--dur-fast), color var(--dur-fast); }
+.speak:hover { color: var(--ink); background: var(--surface-2); }
+.speak.on { color: var(--brand-ink); background: var(--brand-tint); border-color: transparent; }
+.speak .icon { width: 15px; height: 15px; }
+.face .speak { align-self: center; margin: 0; }
+
 /* Speaking transcript shown as a conversation */
 .dialogue { display: flex; flex-direction: column; gap: 10px; }
 .turn { max-width: 88%; padding: 10px 14px; border-radius: 16px; background: var(--surface-2); }
