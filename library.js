@@ -329,12 +329,14 @@ function speak(text, button) {
   }
   tts(text, on, off);
 }
+let currentUtterance = null; // iOS Safari stops speech if the utterance is not referenced elsewhere
 function tts(text, on, off) {
   if (!TTS) return;
   const u = new SpeechSynthesisUtterance(text), voice = britishVoice();
   if (voice) u.voice = voice;
   u.lang = 'en-GB'; u.rate = 0.95;
   u.onstart = on; u.onend = off; u.onerror = off;
+  currentUtterance = u;
   speechSynthesis.speak(u);
 }
 if (TTS) speechSynthesis.getVoices(); // Chrome loads voices asynchronously; ask for them early
