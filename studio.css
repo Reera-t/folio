@@ -1014,6 +1014,22 @@ main { max-width: 920px; margin: 0 auto; padding-inline: 24px; }
 .add-toggle[aria-pressed="true"] { background: var(--brand-tint); color: var(--brand-ink); }
 .entry-link { width: 100%; text-align: left; cursor: pointer; color: inherit; }
 .pager { margin: 8px 0 0; }
+
+/* Numbered pages */
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 14px 0 4px; }
+.pg { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--glass, var(--surface)); color: var(--ink-2); font: 600 14px var(--font-ui); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--dur-fast), color var(--dur-fast); }
+.pg:hover:not(:disabled):not([aria-current]) { background: var(--surface-2); color: var(--ink); }
+.pg[aria-current="page"] { background: var(--brand); color: var(--on-brand); border-color: transparent; }
+.pg:disabled { opacity: .35; cursor: default; }
+.pg.prev .icon { transform: scaleX(-1); }
+.pg.gap { min-width: 18px; padding: 0; border: 0; background: none; color: var(--ink-3); }
+.pginfo { margin-left: auto; color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* Back to top / bottom */
+.scroll-nav { position: fixed; right: 18px; bottom: 18px; z-index: 30; display: flex; flex-direction: column; gap: 8px; }
+.scroll-nav .btn { background: var(--glass, var(--surface)); border: 1px solid var(--line-strong); box-shadow: var(--shadow-card); backdrop-filter: blur(10px); }
+.scroll-nav .btn:disabled { opacity: .35; }
+@media (max-width: 960px) { .scroll-nav { right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); } .pager { padding-right: 60px; } .pginfo { margin-left: 0; width: 100%; } }
 .filters { align-items: center; justify-content: space-between; }
 [hidden] { display: none !important; }
 .picker { position: fixed; left: 50%; translate: -50% 0; bottom: 110px; z-index: 60; max-width: 90vw; overflow: hidden; background: #a8432a; }

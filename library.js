@@ -122,11 +122,31 @@ function searchLibrary(offset = 0) {
   $('update').hidden = !pending;
   $('update').textContent = `Update ${pending} new word${pending === 1 ? '' : 's'}`;
   $('count').textContent = `${nf.format(list.length)} result${list.length === 1 ? '' : 's'}`;
-  const page = (to, label) => `<button type="button" class="btn btn-quiet btn-sm" onclick="searchLibrary(${to});scrollTo(0,0)">${label}</button>`;
+  const pages = Math.ceil(list.length / PAGE), current = Math.floor(offset / PAGE) + 1;
+  const pager = pages > 1
+    ? `<nav class="pager" aria-label="Pages">${pageButton(current - 1, 'prev', 'Previous page', current === 1)}${pageNumbers(current, pages)}${pageButton(current + 1, 'next', 'Next page', current === pages)}<span class="pginfo">Showing ${nf.format(offset + 1)} to ${nf.format(Math.min(offset + PAGE, list.length))} of ${nf.format(list.length)}</span></nav>`
+    : `<div class="pager"><span class="pginfo">${nf.format(list.length)} result${list.length === 1 ? '' : 's'}</span></div>`;
   $('results').innerHTML = list.length
-    ? list.slice(offset, offset + PAGE).map(f => f()).join('') + `<div class="pager">${offset ? page(offset - PAGE, 'Previous') : '<span></span>'}${offset + PAGE < list.length ? page(offset + PAGE, 'Next') : ''}</div>`
+    ? list.slice(offset, offset + PAGE).map(f => f()).join('') + pager
     : `<div class="empty"><b>No matches</b>Try another word or level.</div>`;
+  updateScrollNav();
 }
+
+/* Numbered pages: first, last and a window around the current page, with ellipses. */
+function pageNumbers(current, pages) {
+  const items = [];
+  for (let p = 1; p <= pages; p++) {
+    if (p === 1 || p === pages || Math.abs(p - current) <= 2) items.push(p);
+    else if (items[items.length - 1] !== '…') items.push('…');
+  }
+  return items.map(p => p === '…'
+    ? `<span class="pg gap" aria-hidden="true">…</span>`
+    : `<button type="button" class="pg" ${p === current ? 'aria-current="page"' : ''} onclick="gotoPage(${p})" aria-label="Page ${p}">${p}</button>`).join('');
+}
+function pageButton(p, cls, label, disabled) {
+  return `<button type="button" class="pg ${cls}" ${disabled ? 'disabled' : ''} onclick="gotoPage(${p})" aria-label="${label}">${icon('chevron', 'icon-sm')}</button>`;
+}
+function gotoPage(p) { searchLibrary((p - 1) * PAGE); scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
 
 /* ---------- Entries ---------- */
 function toggleButton(w, a, q, e = '') {
@@ -228,6 +248,25 @@ async function updateWords(button) {
   if ($('query')) searchLibrary();
   toast(failed ? `${failed} not found. Check the connection or spelling, then try again.` : 'Library updated');
 }
+
+/* ---------- Back to top / jump to the bottom on long Library lists ---------- */
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const jumpTo = top => scrollTo({ top, behavior: reducedMotion() ? 'auto' : 'smooth' });
+const svg = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const scrollNav = Object.assign(document.createElement('div'), { className: 'scroll-nav', hidden: true });
+scrollNav.innerHTML = `<button type="button" class="btn icon-btn" id="to-top" aria-label="Back to top" title="Back to top" onclick="jumpTo(0)">${svg('up')}</button>
+  <button type="button" class="btn icon-btn" id="to-bottom" aria-label="Jump to the bottom" title="Jump to the bottom" onclick="jumpTo(document.documentElement.scrollHeight)">${svg('down')}</button>`;
+document.body.append(scrollNav);
+function updateScrollNav() {
+  const long = document.documentElement.scrollHeight - innerHeight > 200;
+  scrollNav.hidden = !(tab === 1 && $('query') && long);
+  if (scrollNav.hidden) return;
+  $('to-top').disabled = scrollY < 40;
+  $('to-bottom').disabled = scrollY > document.documentElement.scrollHeight - innerHeight - 40;
+}
+addEventListener('scroll', updateScrollNav, { passive: true });
+addEventListener('resize', updateScrollNav);
+addEventListener('hashchange', () => setTimeout(updateScrollNav, 0));
 
 /* ---------- Lesson reader ---------- */
 const inline = t => esc(t.replace(/^#+ /, ''))
