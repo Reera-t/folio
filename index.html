@@ -1,19 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" id="theme-color" content="#ffffff">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" id="theme-color" content="#0a111c">
 <title>Today · Folio</title>
-<script>
-// Resolve the theme before first paint so there is no flash of the wrong theme.
-(function () {
-  var saved = localStorage.getItem('folio-theme');
-  var theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  document.documentElement.dataset.theme = theme;
-})();
-</script>
 <link rel="stylesheet" href="studio.css">
 </head>
 <body>
@@ -31,10 +23,6 @@
       <a class="nav-item" href="#progress"><svg class="icon" aria-hidden="true"><use href="#i-progress"/></svg>Progress</a>
     </nav>
     <div class="sidebar-actions">
-      <button type="button" class="btn btn-quiet icon-btn" id="theme-toggle" aria-label="Switch theme">
-        <svg class="icon theme-moon" aria-hidden="true"><use href="#i-moon"/></svg>
-        <svg class="icon theme-sun" aria-hidden="true"><use href="#i-sun"/></svg>
-      </button>
       <button type="button" class="btn btn-primary" onclick="add()"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span class="label">Add card</span></button>
     </div>
   </header>
@@ -68,6 +56,7 @@
 
 <script src="lessons.js"></script>
 <script src="examples.js"></script>
+<script src="extras.js"></script>
 <script src="library.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -127,20 +116,6 @@ window.addEventListener('hashchange', () => {
 let pendingScope = null;
 function openLibrary(scope) { pendingScope = scope; if (location.hash === '#library') library(); else location.hash = '#library'; }
 
-/* ---------- Theme ---------- */
-function applyTheme(theme, persist) {
-  document.documentElement.dataset.theme = theme;
-  $('theme-color').content = theme === 'dark' ? '#181b2e' : '#ffffff';
-  const label = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
-  $('theme-toggle').setAttribute('aria-label', label);
-  if (persist) localStorage.setItem('folio-theme', theme);
-}
-applyTheme(document.documentElement.dataset.theme);
-$('theme-toggle').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
-  if (!localStorage.getItem('folio-theme')) applyTheme(e.matches ? 'dark' : 'light');
-});
-
 /* ---------- Toast ---------- */
 function toast(message) {
   const el = $('toast');
@@ -161,7 +136,7 @@ function pop(title, html) {
   m.showModal();
   m.scrollTop = 0;
 }
-function finish() { save(); $('modal').close(); reviewTotal = 0; if (tab === 1 && $('query')) { searchLibrary(pageOffset); $('n-cards').textContent = nf.format(activeCards().length); } else show(); }
+function finish() { save(); $('modal').close(); reviewTotal = 0; if (tab === 1 && $('query')) { searchLibrary(pageOffset); refreshCounts(); } else show(); }
 
 /* ---------- Today ---------- */
 function levelControl() {
@@ -314,7 +289,7 @@ function review() {
   const card = $('card'), front = $('front'), back = $('back'), flipped = () => card.classList.contains('is-flipped');
   const flip = () => { const on = card.classList.toggle('is-flipped'); front.inert = on; back.inert = !on; (on ? back : front).focus({ preventScroll: true }); };
   front.onclick = flip;
-  back.onclick = e => { if (!e.target.closest('button')) flip(); };
+  back.onclick = e => { if (!e.target.closest('button') && !getSelection().toString()) flip(); };
   const answer = ok => {
     c.b = ok ? Math.min(5, c.b + 1) : 1;
     c.d = date([1, 3, 7, 14, 30][c.b - 1]);
@@ -439,11 +414,12 @@ function validBackup(d) {
 function applyBackup(data, mode) {
   const cards = data.cards.map(c => ({ ...c, q: c.q || 'Word', e: c.e || '', b: c.b || 1, d: c.d || date() }));
   if (mode === 'replace') {
-    db = { level: data.level || db.level, cards, days: data.days };
+    db = { level: data.level || db.level, cards, days: data.days, words: data.words || [] };
   } else {
     const key = c => (c.w + '|' + c.a).trim().toLowerCase();
     const have = new Set(db.cards.map(key));
     for (const c of cards) if (!have.has(key(c))) { db.cards.push(c); have.add(key(c)); }
+    db.words = [...new Map([...(data.words || []), ...(db.words || [])].map(m => [m.w.toLowerCase(), m])).values()];
     for (const [day, x] of Object.entries(data.days)) {
       if (!x) continue;
       const cur = db.days[day] ??= { done: [], reviews: 0, notes: {} };
