@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Folio">
+  <!-- Folio: an open book with a gold sprout growing from the spine, on an indigo tile -->
+  <rect width="64" height="64" rx="14" fill="#2F3FB8"/>
+  <path d="M11.2 20.7Q24.2 20.7 32 29.8V55.8Q22.9 48 11.2 48Z" fill="#FFF7E0"/>
+  <path d="M52.8 20.7Q39.8 20.7 32 29.8V55.8Q41.1 48 52.8 48Z" fill="#FFF7E0"/>
+  <path d="M16 29c3.3-.4 6.2.4 8.6 2.2M16 35.6c3.3-.4 6.2.4 8.6 2.2M48 29c-3.3-.4-6.2.4-8.6 2.2M48 35.6c-3.3-.4-6.2.4-8.6 2.2" fill="none" stroke="#2F3FB8" stroke-opacity=".22" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M32 30V21" fill="none" stroke="#F5C242" stroke-width="3" stroke-linecap="round"/>
+  <path d="M32 22Q24 22 21.5 12.5Q29.5 13.5 32 22Z" fill="#F5C242"/>
+  <path d="M32 21Q33 10 43.5 7.5Q42.5 18 32 21Z" fill="#FFD65C"/>
+</svg>
