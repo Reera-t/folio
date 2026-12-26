@@ -185,7 +185,7 @@ function toggleReview(b) {
 function vocabEntry(v) {
   const level = v.ex && v.ex[0] !== 'New' ? levelBadge(v.ex[0]) : '', ipa = ipaFor(v.w);
   return `<article class="entry">
-    <div class="entry-head"><span class="word" dir="auto">${esc(v.w)}</span>${ipa ? `<span class="ipa" lang="en-fonipa">${esc(ipa)}</span>` : ''}${level}</div>
+    <div class="entry-head"><span class="word" dir="auto">${esc(v.w)}</span>${ipa ? `<span class="ipa" lang="en-fonipa">${esc(ipa)}</span>` : ''}${speakButton(v.w)}${level}</div>
     ${toggleButton(v.w, v.fa || v.note || 'Add a meaning', v.w.includes(' ') ? 'Expression' : 'Word', v.ex?.[1])}
     ${v.fa ? `<span class="fa" lang="fa" dir="rtl">${esc(v.fa)}</span>` : ''}
     ${v.note ? `<p class="answer">${esc(v.note)}</p>` : v.mine ? '<p class="answer">Waiting for an update</p>' : ''}
@@ -215,7 +215,7 @@ function lessonEntry([q, a, i, j]) {
 function cardEntry(c) {
   return `<article class="entry">
     <div class="entry-head"><span class="chip">${esc(c.q)}</span><span>Box ${c.b}</span><span>${c.d <= date() ? 'Due today' : 'Due ' + fmtDate(c.d)}</span></div>
-    <div class="entry-head"><span class="word" dir="auto">${esc(c.w)}</span>${ipaFor(c.w) ? `<span class="ipa" lang="en-fonipa">${esc(ipaFor(c.w))}</span>` : ''}</div>
+    <div class="entry-head"><span class="word" dir="auto">${esc(c.w)}</span>${ipaFor(c.w) ? `<span class="ipa" lang="en-fonipa">${esc(ipaFor(c.w))}</span>` : ''}${speakButton(c.w)}</div>
     <p class="answer" dir="auto">${c.a ? esc(c.a) : '<span class="muted">Meaning pending: press Update above to fetch it.</span>'}</p>
     ${c.e ? `<p class="own" dir="auto">${esc(c.e)}</p>` : exampleHTML(c.w)}
     <div class="entry-actions"><button type="button" class="btn btn-quiet btn-sm" onclick="add(${db.cards.indexOf(c)})">Edit</button></div>
@@ -301,6 +301,43 @@ function updateScrollNav() {
 addEventListener('scroll', updateScrollNav, { passive: true });
 addEventListener('resize', updateScrollNav);
 addEventListener('hashchange', () => setTimeout(updateScrollNav, 0));
+
+/* ---------- Pronunciation audio: a British recording where Wiktionary has one, otherwise British text-to-speech ---------- */
+const TTS = 'speechSynthesis' in window;
+function speakButton(text) {
+  const key = String(text || '').trim().toLowerCase();
+  if (!key || (!TTS && !AUDIO[key])) return '';
+  return `<button type="button" class="speak" aria-label="Hear “${attr(text)}”" title="Hear it" data-w="${attr(text)}" onclick="speak(this.dataset.w, this)">${svg('volume')}</button>`;
+}
+let audio = null;
+function britishVoice() {
+  const voices = speechSynthesis.getVoices();
+  return voices.find(v => /^en-GB/i.test(v.lang) && /Daniel|Serena|Kate|Libby|Sonia|Ryan|Google UK English/i.test(v.name))
+    || voices.find(v => /^en-GB/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang)) || null;
+}
+function speak(text, button) {
+  speechSynthesis.cancel();
+  if (audio) { audio.pause(); audio = null; }
+  document.querySelectorAll('.speak.on').forEach(b => b.classList.remove('on'));
+  const on = () => button.classList.add('on'), off = () => button.classList.remove('on');
+  const url = AUDIO[text.trim().toLowerCase()];
+  if (url) {
+    audio = new Audio(url);
+    audio.play().then(on).catch(() => tts(text, on, off));
+    audio.onended = () => { off(); audio = null; };
+    return;
+  }
+  tts(text, on, off);
+}
+function tts(text, on, off) {
+  if (!TTS) return;
+  const u = new SpeechSynthesisUtterance(text), voice = britishVoice();
+  if (voice) u.voice = voice;
+  u.lang = 'en-GB'; u.rate = 0.95;
+  u.onstart = on; u.onend = off; u.onerror = off;
+  speechSynthesis.speak(u);
+}
+if (TTS) speechSynthesis.getVoices(); // Chrome loads voices asynchronously; ask for them early
 
 /* ---------- Lesson reader ---------- */
 const inline = t => esc(t.replace(/^#+ /, ''))
