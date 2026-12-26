@@ -82,6 +82,23 @@ function lessonTitle(i, j) {
   return t || `Lesson ${j + 1}`;
 }
 const myWords = () => db.words ??= [];
+/* British IPA: bundled for the dictionary's single words (pron.js), fetched live for words you add later. */
+function ipaFor(w) {
+  const k = String(w || '').trim().toLowerCase();
+  if (!k) return '';
+  const mine = myWords().find(m => m.w.trim().toLowerCase() === k);
+  if (mine && mine.ipa) return mine.ipa;
+  const card = db.cards.find(c => c.w.trim().toLowerCase() === k);
+  return (card && card.ipa) || PRON[k] || '';
+}
+function ipaFromWikitext(wt) {
+  const en = wt.search(/(^|\n)==\s*English\s*==/); if (en < 0) return '';
+  const start = wt.indexOf('===Pronunciation===', en); if (start < 0) return '';
+  const rest = wt.slice(start), end = rest.slice(1).search(/\n==/), sec = end >= 0 ? rest.slice(0, end + 1) : rest;
+  const lines = sec.split('\n').filter(l => /\{\{IPA\|en\|/.test(l));
+  const pick = lines.find(l => /a=[^}|]*(RP|UK|Britain|England)/i.test(l)) || lines[0]; if (!pick) return '';
+  return pick.replace(/^.*?\{\{IPA\|en\|/, '').replace(/\}\}.*$/, '').split('|').map(s => s.trim()).find(s => /^[\/\[]/.test(s)) || '';
+}
 const allVocab = () => [...myWords().map(m => ({ w: m.w, fa: m.fa, note: m.a, ex: m.e ? ['New', m.e, ''] : null, also: [], phrases: [], mine: true })), ...vocab];
 const scopes = [['Vocabulary', () => allVocab().length], ['Grammar', () => grammar.length], ['Lessons', () => exchanges.length], ['Cards', () => activeCards().length]];
 
@@ -118,9 +135,9 @@ function searchLibrary(offset = 0) {
     () => activeCards().filter(c => ok(examples.get(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c))
   ][scope]();
   if (offset && offset >= list.length) return searchLibrary(offset - PAGE);
-  const pending = myWords().filter(m => !m.a).length;
+  const pending = myWords().filter(needsUpdate).length + activeCards().filter(c => !c.w.includes(' ') && !c.ipa && !c.ipaTried && !PRON[c.w.trim().toLowerCase()]).length;
   $('update').hidden = !pending;
-  $('update').textContent = `Update ${pending} new word${pending === 1 ? '' : 's'}`;
+  $('update').textContent = `Update ${pending} word${pending === 1 ? '' : 's'}`;
   $('count').textContent = `${nf.format(list.length)} result${list.length === 1 ? '' : 's'}`;
   const pages = Math.ceil(list.length / PAGE), current = Math.floor(offset / PAGE) + 1;
   const pager = pages > 1
@@ -166,9 +183,9 @@ function toggleReview(b) {
 }
 
 function vocabEntry(v) {
-  const level = v.ex && v.ex[0] !== 'New' ? levelBadge(v.ex[0]) : '';
+  const level = v.ex && v.ex[0] !== 'New' ? levelBadge(v.ex[0]) : '', ipa = ipaFor(v.w);
   return `<article class="entry">
-    <div class="entry-head"><span class="word" dir="auto">${esc(v.w)}</span>${level}</div>
+    <div class="entry-head"><span class="word" dir="auto">${esc(v.w)}</span>${ipa ? `<span class="ipa" lang="en-fonipa">${esc(ipa)}</span>` : ''}${level}</div>
     ${toggleButton(v.w, v.fa || v.note || 'Add a meaning', v.w.includes(' ') ? 'Expression' : 'Word', v.ex?.[1])}
     ${v.fa ? `<span class="fa" lang="fa" dir="rtl">${esc(v.fa)}</span>` : ''}
     ${v.note ? `<p class="answer">${esc(v.note)}</p>` : v.mine ? '<p class="answer">Waiting for an update</p>' : ''}
@@ -198,8 +215,8 @@ function lessonEntry([q, a, i, j]) {
 function cardEntry(c) {
   return `<article class="entry">
     <div class="entry-head"><span class="chip">${esc(c.q)}</span><span>Box ${c.b}</span><span>${c.d <= date() ? 'Due today' : 'Due ' + fmtDate(c.d)}</span></div>
-    <span class="word" dir="auto">${esc(c.w)}</span>
-    <p class="answer" dir="auto">${esc(c.a)}</p>
+    <div class="entry-head"><span class="word" dir="auto">${esc(c.w)}</span>${ipaFor(c.w) ? `<span class="ipa" lang="en-fonipa">${esc(ipaFor(c.w))}</span>` : ''}</div>
+    <p class="answer" dir="auto">${c.a ? esc(c.a) : '<span class="muted">Meaning pending: press Update above to fetch it.</span>'}</p>
     ${c.e ? `<p class="own" dir="auto">${esc(c.e)}</p>` : exampleHTML(c.w)}
     <div class="entry-actions"><button type="button" class="btn btn-quiet btn-sm" onclick="add(${db.cards.indexOf(c)})">Edit</button></div>
   </article>`;
@@ -229,24 +246,41 @@ picker.onclick = () => {
 };
 
 const getJSON = async url => { try { const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); return r.ok ? await r.json() : null; } catch { return null; } };
+// A word needs updating until it has a meaning and a pronunciation has been looked up once.
+const needsUpdate = m => !m.a || (!m.ipa && !m.ipaTried);
 async function updateWords(button) {
   button.disabled = true;
   button.textContent = 'Updating…';
-  let failed = 0;
-  for (const m of myWords().filter(m => !m.a)) {
+  let failed = 0, filled = 0;
+  for (const m of myWords().filter(needsUpdate)) {
     const q = encodeURIComponent(m.w.toLowerCase());
-    const [dict, tr] = await Promise.all([getJSON('https://api.dictionaryapi.dev/api/v2/entries/en/' + q), getJSON(`https://api.mymemory.translated.net/get?q=${q}&langpair=en|fa`)]);
+    const [dict, tr, wiki] = await Promise.all([
+      m.a ? null : getJSON('https://api.dictionaryapi.dev/api/v2/entries/en/' + q),
+      m.a && m.fa ? null : getJSON(`https://api.mymemory.translated.net/get?q=${q}&langpair=en|fa`),
+      m.ipa ? null : getJSON(`https://en.wiktionary.org/w/api.php?action=parse&page=${q}&prop=wikitext&format=json&formatversion=2&origin=*`)
+    ]);
     const defs = dict?.[0]?.meanings?.flatMap(x => x.definitions) || [];
     const local = sentences.find(x => x[1].toLowerCase().includes(m.w.toLowerCase()));
-    m.a = defs[0]?.definition || '';
-    m.fa = tr?.responseStatus == 200 ? tr.responseData.translatedText : '';
-    m.e = local?.[1] || defs.find(d => d.example)?.example || '';
+    m.a = m.a || defs[0]?.definition || '';
+    m.fa = m.fa || (tr?.responseStatus == 200 ? tr.responseData.translatedText : '');
+    m.e = m.e || local?.[1] || defs.find(d => d.example)?.example || '';
+    if (wiki) { m.ipa = ipaFromWikitext(wiki?.parse?.wikitext || ''); m.ipaTried = true; }
     if (!m.a) failed++;
+    // Fill in review cards that were saved without a meaning
+    for (const c of db.cards) if (c.w.trim().toLowerCase() === m.w.trim().toLowerCase() && !c.a && m.a) { c.a = m.a; c.e = c.e || m.e; filled++; }
+  }
+  // Pronunciation for single-word review cards that were added directly
+  for (const c of activeCards()) {
+    if (c.w.includes(' ') || c.ipa || c.ipaTried || PRON[c.w.trim().toLowerCase()]) continue;
+    const wiki = await getJSON(`https://en.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(c.w.trim().toLowerCase())}&prop=wikitext&format=json&formatversion=2&origin=*`);
+    c.ipa = wiki ? ipaFromWikitext(wiki?.parse?.wikitext || '') : '';
+    c.ipaTried = true;
   }
   save();
   button.disabled = false;
   if ($('query')) searchLibrary();
-  toast(failed ? `${failed} not found. Check the connection or spelling, then try again.` : 'Library updated');
+  refreshCounts();
+  toast(failed ? `${failed} not found. Check the connection or spelling, then try again.` : `Library updated${filled ? `, ${filled} card${filled === 1 ? '' : 's'} filled in` : ''}`);
 }
 
 /* ---------- Back to top / jump to the bottom on long Library lists ---------- */
