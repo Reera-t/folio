@@ -56,11 +56,12 @@ async function gistAPI(path, options = {}) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = null; }
   if (!response.ok) {
+    const detail = [data?.message, ...(Array.isArray(data?.errors) ? data.errors : []).map(e => typeof e === 'string' ? e : e?.message || e?.code || JSON.stringify(e))].filter(Boolean).join(' — ');
     const error = new Error(response.status === 401 ? 'GitHub rejected the token. Check that it is valid and has the gist scope.'
       : response.status === 403 ? 'GitHub refused the request. Check the token’s gist permission or try again later.'
       : response.status === 404 ? 'The sync Gist was not found.'
       : response.status === 412 ? 'The Gist changed on another device. Syncing again.'
-      : `GitHub sync failed (${response.status}).`);
+      : `GitHub sync failed (${response.status})${detail ? `: ${detail}` : '.'}`);
     error.status = response.status;
     throw error;
   }
@@ -197,7 +198,7 @@ async function syncNow({ manual = false } = {}) {
       const body = JSON.stringify({ description: SYNC.description, public: false, files: { [SYNC.file]: { content: JSON.stringify(merged, null, 2) } } });
       try {
         const result = id
-          ? await gistAPI('/gists/' + id, { method: 'PATCH', body, headers: remote.etag ? { 'If-Match': remote.etag } : {} })
+          ? await gistAPI('/gists/' + id, { method: 'PATCH', body })
           : await gistAPI('/gists', { method: 'POST', body });
         id = result.data.id;
       } catch (e) {
