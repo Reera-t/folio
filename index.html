@@ -62,6 +62,7 @@
 
 <script src="lessons.js"></script>
 <script src="examples.js"></script>
+<script src="pron.js"></script>
 <script src="extras.js"></script>
 <script src="library.js"></script>
 <script>
@@ -97,8 +98,8 @@ const tabs = ['today', 'library', 'progress'];
 
 function save() { localStorage.setItem('folio1', JSON.stringify(db)); }
 const daily = () => db.days[date()] ??= { done: [], reviews: 0, notes: {} };
-const due = () => activeCards().filter(c => c.d <= date());
-const cardMeta = c => `${c.q}, box ${c.b}, ${c.d <= date() ? 'due today' : 'due ' + fmtDate(c.d)}`;
+const due = () => activeCards().filter(c => c.d <= date() && c.a); // cards still waiting for a meaning are skipped
+const cardMeta = c => `${c.q}, box ${c.b}, ${c.a ? '' : 'meaning pending, '}${c.d <= date() ? 'due today' : 'due ' + fmtDate(c.d)}`;
 
 /* ---------- Navigation: tabs are reflected in the URL hash ---------- */
 function show(t = tab, updateHash = true) {
@@ -152,7 +153,7 @@ function levelControl() {
 
 function rowItem(c) {
   return `<button type="button" class="row-item" onclick="add(${db.cards.indexOf(c)})">
-    <span><span class="word" dir="auto">${esc(c.w)}</span><span class="meta">${cardMeta(c)}</span></span>${icon('chevron', 'icon chev')}</button>`;
+    <span><span class="word" dir="auto">${esc(c.w)}</span>${ipaFor(c.w) ? `<span class="ipa" lang="en-fonipa">${esc(ipaFor(c.w))}</span>` : ''}<span class="meta">${cardMeta(c)}</span></span>${icon('chevron', 'icon chev')}</button>`;
 }
 
 function todayHTML() {
@@ -238,7 +239,7 @@ function add(i = -1) {
       <div class="segmented">${['Word', 'Expression', 'Grammar', 'Sentence'].map(q => `<label><input type="radio" name="q" value="${q}" ${(c.q || 'Word') === q ? 'checked' : ''}>${q}</label>`).join('')}</div>
     </fieldset>
     <label class="field"><span>Word or prompt</span><input class="input" name="w" required></label>
-    <label class="field"><span>Meaning or answer</span><textarea name="a" required></textarea></label>
+    <label class="field"><span>Meaning or answer <small>(optional: leave it empty and the Library’s Update button fetches it later)</small></span><textarea name="a"></textarea></label>
     <label class="field"><span>Your example sentence <small>(optional)</small></span><input class="input" name="e"></label>
     ${exampleHTML(c.w, true)}
     <div class="actions"><button class="btn btn-primary">Save card</button>${isNew ? '' : `<button type="button" class="btn btn-danger" id="del">Delete</button>`}</div>
@@ -249,8 +250,13 @@ function add(i = -1) {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f));
     if (isNew) db.cards.push({ ...data, b: 1, d: date() }); else Object.assign(c, data);
+    // A word saved without a meaning joins the Library’s update queue, so its meaning is fetched later.
+    if (!data.a.trim()) {
+      const w = data.w.trim().toLowerCase();
+      if (!(db.words ??= []).some(m => m.w.toLowerCase() === w)) db.words.push({ w: data.w.trim(), a: '', e: '', fa: '' });
+    }
     finish();
-    toast(isNew ? 'Card added' : 'Card saved');
+    toast(data.a.trim() ? (isNew ? 'Card added' : 'Card saved') : 'Card saved. Open Library and press Update to fetch its meaning.');
   };
   if (!isNew) {
     const del = $('del');
@@ -278,11 +284,12 @@ function review() {
       <button type="button" class="face front" id="front" aria-label="Show answer">
         ${chips}
         <span class="prompt" dir="auto">${esc(c.w)}</span>
+        ${ipaFor(c.w) ? `<span class="ipa" lang="en-fonipa">${esc(ipaFor(c.w))}</span>` : ''}
         <span class="hint">Press Space or click the card to flip</span>
       </button>
       <div class="face back" id="back" tabindex="-1" inert>
         ${chips}
-        <p class="answer" dir="auto">${esc(c.a)}</p>
+        ${c.a ? `<p class="answer" dir="auto">${esc(c.a)}</p>` : '<p class="answer muted">No meaning yet. Open the Library and press Update to fetch it.</p>'}
         ${c.e ? `<p class="own" dir="auto">${esc(c.e)}</p>` : ''}
         ${exampleHTML(c.w, true)}
         <div class="review-actions">
