@@ -992,6 +992,24 @@ main { max-width: 920px; margin: 0 auto; padding-inline: 24px; }
 .entry p { margin: 0; }
 .entry .fa { text-align: left; }
 .also { font-size: 13px; color: var(--ink-3); }
+.muted { color: var(--ink-3); }
+
+/* Related phrases folded into a vocabulary entry */
+.phrases { font-size: 13px; color: var(--ink-3); }
+.phrases summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
+.phrases summary:hover { color: var(--ink); }
+.phrases ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 16px; }
+.phrases li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+.phrases li [lang="fa"] { color: var(--ink-3); text-align: right; }
+.entry-link small { display: block; font-size: 13px; color: var(--ink-3); }
+
+/* Speaking transcript shown as a conversation */
+.dialogue { display: flex; flex-direction: column; gap: 10px; }
+.turn { max-width: 88%; padding: 10px 14px; border-radius: 16px; background: var(--surface-2); }
+.turn.me { align-self: flex-end; background: var(--brand-tint); border-bottom-right-radius: 6px; }
+.turn.coach { align-self: flex-start; border-bottom-left-radius: 6px; }
+.turn .who { display: block; margin-bottom: 2px; font-size: 11px; font-weight: 600; color: var(--ink-3); }
+.turn p { margin: 0; white-space: pre-line; line-height: 1.55; }
 .add-toggle { position: absolute; top: 14px; right: 14px; }
 .add-toggle[aria-pressed="true"] { background: var(--brand-tint); color: var(--brand-ink); }
 .entry-link { width: 100%; text-align: left; cursor: pointer; color: inherit; }
