@@ -55,11 +55,29 @@ function activeCards() { return db.cards.filter(c => !retiredKeys.has(JSON.strin
 const findCard = w => activeCards().find(c => c.w.trim().toLowerCase() === w.trim().toLowerCase());
 
 function levelBadge(level) { return `<span class="badge ${level}">${level}</span>`; }
+const normaliseTerm = text => text.trim().toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ');
+const reviewed = new Map([...studyExamples].map(([word, pair]) => [normaliseTerm(word), ['New', ...pair]]));
+const byTerm = new Map([...examples].map(([word, item]) => [normaliseTerm(word), item]));
+function containsTerm(sentence, word) {
+  const term = normaliseTerm(word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return term && new RegExp(`(?:^|[^\\p{L}\\p{N}])${term}(?![\\p{L}\\p{N}])`, 'u').test(normaliseTerm(sentence));
+}
+function knownExample(word) {
+  const key = normaliseTerm(word);
+  return reviewed.get(key) || byTerm.get(key) || vocab.find(v => v.w === word)?.ex;
+}
+function cardExample(c, showLevel = false) {
+  const item = knownExample(c.w);
+  if (!c.e || c.e === item?.[1]) return exampleHTML(c.w, showLevel, item);
+  const pair = sentences.find(x => x[1] === c.e);
+  return exampleHTML(c.w, false, ['New', c.e, pair?.[2] || c.eFa || '']);
+}
+
 function exampleHTML(word, showLevel = false, given) {
-  const item = given || examples.get(word) || vocab.find(v => v.w === word)?.ex;
+  const item = given || knownExample(word);
   if (!item) return '';
   const [level, en, fa] = item;
-  return `<section class="example">${showLevel ? levelBadge(level) : ''}<p lang="en" dir="ltr">${esc(en)}</p>${fa ? `<p lang="fa" dir="rtl">${esc(fa)}</p>` : ''}</section>`;
+  return `<section class="example">${showLevel && level !== 'New' ? levelBadge(level) : ''}<p lang="en" dir="ltr">${esc(en)}</p>${fa ? `<p lang="fa" dir="rtl">${esc(fa)}</p>` : ''}</section>`;
 }
 
 /* ---------- Lessons: titles, and the speaking transcript shown as one conversation ---------- */
@@ -81,6 +99,88 @@ function lessonTitle(i, j) {
   if (t.length > 60) t = t.slice(0, 57).replace(/[,;:.]\s*$/, '') + '…';
   return t || `Lesson ${j + 1}`;
 }
+// Repair imported dictionary entries without resetting review schedules or custom card text.
+const manualMeanings = new Map([
+  ['intentionally', ['On purpose, rather than by accident.', 'عمداً، از روی قصد', '/ɪnˈtenʃənəli/']],
+  ['to weigh well in the mind', ['To consider something carefully before deciding. A formal expression, often phrased as “weigh something up” in everyday English.', 'چیزی را پیش از تصمیم‌گیری به‌دقت در ذهن سنجیدن، سبک‌سنگین کردن', '']]
+]);
+// The first result from a dictionary can describe a different sense or part of speech.
+const exampleSenses = new Map([
+  ['rural', ['Relating to the countryside.', 'روستایی']],
+  ['argue', ['To give reasons in support of an opinion.', 'استدلال کردن']],
+  ['dispute', ['A disagreement or argument.', 'اختلاف، مشاجره']],
+  ['attest', ['To confirm that something is true, often from personal experience.', 'گواهی دادن، تأیید کردن']],
+  ['vouch', ['To say from personal knowledge that someone or something can be trusted.', 'ضمانت کردن، تضمین کردن']],
+  ['gather', ['To understand or infer something from available information.', 'برداشت کردن، استنباط کردن']],
+  ['vindicate', ['To show that someone was wrongly blamed.', 'بی‌گناهی کسی را ثابت کردن']],
+  ['controvert', ['To argue against a claim or theory.', 'رد کردن، به چالش کشیدن']],
+  ['appealing', ['Attractive or interesting.', 'جذاب، دلپذیر']],
+  ['deliberately', ['On purpose.', 'عمداً، آگاهانه']],
+  ['deliberate', ['To consider or discuss something carefully before deciding.', 'به‌دقت بررسی کردن، مشورت کردن']],
+  ['lease', ['To let someone use property for an agreed period in return for payment.', 'اجاره دادن']],
+  ['oblivious', ['Unaware of something happening around you.', 'بی‌خبر، غافل']],
+  ['novice', ['Someone who is new to an activity.', 'تازه‌کار، مبتدی']],
+  ['imply', ['To suggest something without saying it directly.', 'تلویحاً بیان کردن، غیرمستقیم رساندن']],
+  ['indicate', ['To show or suggest something.', 'نشان دادن']],
+  ['reluctant', ['Unwilling or hesitant to do something.', 'بی‌میل، مردد']],
+  ['affirm', ['To state firmly that something is true.', 'تأیید کردن']],
+  ['attestation', ['Formal confirmation that something is true.', 'گواهی، تأیید رسمی']],
+  ['grounds', ['Reasons for a belief, decision or action.', 'دلایل، مستندات']],
+  ['advocate', ['To publicly support a course of action.', 'حمایت کردن، طرفداری کردن']],
+  ['debate', ['To discuss different sides of a question.', 'بحث و مناظره کردن']],
+  ['eventually', ['In the end, often after a long time.', 'سرانجام، بالاخره']]
+]);
+function repairVocabulary(data) {
+  let changed = false;
+  const originals = new Map();
+  for (const rows of [data.words || [], data.cards]) {
+    for (const row of rows) {
+      if (normaliseTerm(row.w) === 'ntentionally') {
+        row.w = 'intentionally';
+        changed = true;
+      }
+    }
+  }
+  for (const entry of data.words || []) {
+    const key = normaliseTerm(entry.w);
+    const pair = reviewed.get(key);
+    if (!pair || entry.eFa === pair[2]) continue;
+    originals.set(key, { ...entry });
+    entry.e = pair[1];
+    entry.eFa = pair[2];
+    const meaning = manualMeanings.get(key);
+    if (exampleSenses.has(key)) [entry.a, entry.fa] = exampleSenses.get(key);
+    if (meaning) {
+      [entry.a, entry.fa, entry.ipa] = meaning;
+      entry.ipaTried = true;
+    }
+    changed = true;
+  }
+  for (const card of data.cards) {
+    const key = normaliseTerm(card.w);
+    const item = knownExample(card.w);
+    if (!item) continue;
+    const meaning = manualMeanings.get(key);
+    const original = originals.get(key);
+    const sense = meaning || exampleSenses.get(key);
+    if (sense && original && (card.a === original.a || card.a === original.fa)) {
+      card.a = sense[card.a && card.a === original.fa ? 1 : 0];
+      changed = true;
+    } else if (meaning && (!card.a || card.a === 'به خوبی در ذهن بسنجید')) {
+      card.a = meaning[0];
+      changed = true;
+    }
+    const starter = seed.some(([, w, , e]) => w === card.w && e === card.e);
+    if (!card.e || card.e === original?.e || starter) {
+      if (card.e !== item[1]) {
+        card.e = item[1];
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
 const myWords = () => db.words ??= [];
 /* British IPA: bundled for the dictionary's single words (pron.js), fetched live for words you add later. */
 function ipaFor(w) {
@@ -99,7 +199,7 @@ function ipaFromWikitext(wt) {
   const pick = lines.find(l => /a=[^}|]*(RP|UK|Britain|England)/i.test(l)) || lines[0]; if (!pick) return '';
   return pick.replace(/^.*?\{\{IPA\|en\|/, '').replace(/\}\}.*$/, '').split('|').map(s => s.trim()).find(s => /^[\/\[]/.test(s)) || '';
 }
-const allVocab = () => [...myWords().map(m => ({ w: m.w, fa: m.fa, note: m.a, ex: m.e ? ['New', m.e, ''] : null, also: [], phrases: [], mine: true })), ...vocab];
+const allVocab = () => [...myWords().map(m => ({ w: m.w, fa: m.fa, note: m.a, ex: knownExample(m.w) || (m.e ? ['New', m.e, m.eFa] : null), also: [], phrases: [], mine: true })), ...vocab];
 const scopes = [['Vocabulary', () => allVocab().length], ['Grammar', () => grammar.length], ['Lessons', () => exchanges.length], ['Cards', () => activeCards().length]];
 
 function library() {
@@ -220,7 +320,7 @@ function cardEntry(c) {
     <div class="entry-head"><span class="chip">${esc(c.q)}</span><span>Box ${c.b}</span><span>${c.d <= date() ? 'Due today' : 'Due ' + fmtDate(c.d)}</span></div>
     <div class="entry-head"><span class="word" dir="auto">${esc(c.w)}</span>${ipaFor(c.w) ? `<span class="ipa" lang="en-fonipa">${esc(ipaFor(c.w))}</span>` : ''}${speakButton(c.w)}</div>
     <p class="answer" dir="auto">${c.a ? esc(c.a) : '<span class="muted">Meaning pending: press Update above to fetch it.</span>'}</p>
-    ${c.e ? `<p class="own" dir="auto">${esc(c.e)}</p>` : exampleHTML(c.w)}
+    ${cardExample(c)}
     <div class="entry-actions"><button type="button" class="btn btn-quiet btn-sm" onclick="add(${db.cards.indexOf(c)})">Edit</button></div>
   </article>`;
 }
@@ -309,14 +409,17 @@ async function runWordLookups(retry) {
     const meanings = dict?.data?.[0]?.meanings;
     const defs = Array.isArray(meanings) ? meanings.flatMap(x => x?.definitions || [])
       .filter(d => typeof d?.definition === 'string' && d.definition.trim()) : [];
-    const local = sentences.find(x => x[1].toLowerCase().includes(m.w.toLowerCase()));
+    const local = knownExample(m.w) || sentences.find(x => containsTerm(x[1], m.w));
     m.a = m.a || defs[0]?.definition || '';
     m.fa = m.fa || (tr?.responseStatus == 200 ? tr.responseData.translatedText : '');
-    m.e = m.e || local?.[1] || defs.find(d => d.example)?.example || '';
+    if (!m.e) {
+      m.e = local?.[1] || defs.find(d => d.example && containsTerm(d.example, m.w))?.example || '';
+      m.eFa = local?.[2] || '';
+    }
     if (wiki) { m.ipa = ipaFromWikitext(wiki?.parse?.wikitext || ''); m.ipaTried = true; }
     if (!m.a) failures.set(m.w, dict?.error || 'The dictionary returned no English definition.');
     // Fill in review cards that were saved without a meaning
-    for (const c of db.cards) if (c.w.trim().toLowerCase() === m.w.trim().toLowerCase() && !c.a && m.a) { c.a = m.a; c.e = c.e || m.e; filled++; }
+    for (const c of db.cards) if (c.w.trim().toLowerCase() === m.w.trim().toLowerCase() && !c.a && m.a) { c.a = m.a; if (!c.e) { c.e = m.e; c.eFa = m.eFa; } filled++; }
   }
   if (!retry) await updateCardPronunciations();
   definitionFailures = failures;

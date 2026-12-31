@@ -161,6 +161,7 @@ function mergePayload(base, remote, localData, firstSync) {
   // Level is last-write-wins using the time it changed.
   if (localData.level !== baseDb.level) syncStore.levelTime = now;
   if ((remote?.levelTime || 0) > syncStore.levelTime && remoteDb?.level) merged.level = remoteDb.level;
+  repairVocabulary(merged);
   return payloadFrom(merged, mergedDeleted, Math.max(syncStore.levelTime, remote?.levelTime || 0), now);
 }
 

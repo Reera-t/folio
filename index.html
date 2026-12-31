@@ -63,11 +63,11 @@
 </svg>
 
 <script src="lessons.js"></script>
-<script src="examples.js"></script>
+<script src="examples.js?v=bilingual1"></script>
 <script src="pron.js"></script>
 <script src="extras.js"></script>
-<script src="library.js"></script>
-<script src="sync.js"></script>
+<script src="library.js?v=bilingual1"></script>
+<script src="sync.js?v=bilingual1"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -258,6 +258,7 @@ function add(i = -1) {
       const w = data.w.trim().toLowerCase();
       if (!(db.words ??= []).some(m => m.w.toLowerCase() === w)) db.words.push({ w: data.w.trim(), a: '', e: '', fa: '' });
     }
+    repairVocabulary(db);
     finish();
     toast(data.a.trim() ? (isNew ? 'Card added' : 'Card saved') : 'Card saved. Open Library and press Update to fetch its meaning.');
   };
@@ -293,8 +294,7 @@ function review() {
       <div class="face back" id="back" tabindex="-1" inert>
         ${chips}
         ${c.a ? `<p class="answer" dir="auto">${esc(c.a)}</p>` : '<p class="answer muted">No meaning yet. Open the Library and press Update to fetch it.</p>'}
-        ${c.e ? `<p class="own" dir="auto">${esc(c.e)}</p>` : ''}
-        ${exampleHTML(c.w, true)}
+        ${cardExample(c, true)}
         <div class="review-actions">
           <button type="button" class="btn btn-miss" id="miss"><span><kbd>1</kbd>Missed</span><small>Back to box 1</small></button>
           <button type="button" class="btn btn-primary" id="right"><span><kbd>2</kbd>Remembered</span><small>Next review in ${next} day${next === 1 ? '' : 's'}</small></button>
@@ -446,6 +446,7 @@ function applyBackup(data, mode) {
       cur.notes = { ...(x.notes || {}), ...(cur.notes || {}) };
     }
   }
+  repairVocabulary(db);
   for (const k in db.days) db.days[k] = { done: [], reviews: 0, notes: {}, ...db.days[k] };
   save();
   finish();
@@ -457,6 +458,13 @@ document.addEventListener('keydown', e => {
   if (e.key === '/' && tab === 1 && !$('modal').open && !e.target.closest('input, textarea, select')) { e.preventDefault(); $('query').focus(); }
 });
 
+if (repairVocabulary(db)) {
+  const previous = localStorage.getItem('folio1');
+  if (previous && !localStorage.getItem('folio-before-bilingual')) {
+    localStorage.setItem('folio-before-bilingual', previous);
+  }
+  save();
+}
 const initial = tabs.indexOf(location.hash.slice(1));
 show(initial >= 0 ? initial : 0, false);
 initSync();
