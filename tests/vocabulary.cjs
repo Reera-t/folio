@@ -52,7 +52,7 @@ vm.runInContext(`(async()=>{
   const make = w=>({q:'Word',w,a:'',e:'',auto:true,fa:''});
   for (const v of vocab) {
     assert(v.w && persianText(v.fa) && v.ex[1] && persianText(v.ex[2]), v.w);
-    if (!v.w.includes(' ')) assert(/^(?:[/][^/<>]+[/]|\\[.+\\])$/.test(ipaFor(v.w)), v.w);
+    assert(/^[/][^/<>]+[/]$/.test(ipaFor(v.w)), v.w);
   }
   assert.equal(new Set(vocab.map(v => normaliseTerm(v.w))).size, vocab.length);
   for (const [word] of sentenceVocabulary) {
@@ -71,8 +71,25 @@ vm.runInContext(`(async()=>{
     const rendered = vocabEntry(item);
     assert(rendered.includes('lang="fa"') && rendered.includes('lang="en"'), item.w);
     assert(rendered.includes('aria-label="Spell ') && rendered.includes('aria-label="Hear '), item.w);
-    if (!item.w.includes(' ')) assert(ipaFor(item.w), item.w);
+    const ipa = ipaFor(item.w);
+    assert(/^[/][^/<>]+[/]$/.test(ipa) && rendered.includes(ipa), item.w);
+    assert.equal(ipaFor(item.w.toUpperCase().replaceAll("'", "’")), ipa);
+    const spoken = speechText(item.w);
+    assert(spoken && !/[()+/]/.test(spoken), item.w);
+    if (!AUDIO[normaliseTerm(item.w)]) {
+      speak(item.w, {});
+      assert.equal(speechSynthesis.last.text, spoken);
+    }
   }
+  assert.equal(allVocab().filter(v => v.w.includes(' ')).length, 398);
+  assert.equal(speechText('Lead to + noun/gerund'), 'leed to noun or gerund');
+  assert.equal(speechText('Articulate'), 'to articulate');
+  speechSynthesis.getVoices = () => [{lang:'en-GB',name:'Daniel'}];
+  speak('deliberate', {});
+  assert.equal(speechSynthesis.last.text, 'deliberayt');
+  assert.equal(ipaFor('deliberate'), '/dɪˈlɪbəreɪt/');
+  assert.equal(speechText('Slug (verb, informal)'), 'Slug');
+  assert.equal(ipaFor('live up to expectations'), '/lɪv ʌp tuː ˌekspekˈteɪʃənz/');
   console.log(allVocab().length, 'rendered entries passed');
   db.words = originalWords;
   const legacy = {words:[{w:'merely',a:'Wholly, entirely.'}],cards:[]};

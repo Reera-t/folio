@@ -219,9 +219,9 @@ function repairVocabulary(data) {
 }
 
 const myWords = () => db.words ??= [];
-/* British IPA: bundled for the dictionary's single words (pron.js), fetched live for words you add later. */
+/* British IPA for built-in words and expressions, then saved lookups. */
 function ipaFor(w) {
-  const k = String(w || '').trim().toLowerCase();
+  const k = normaliseTerm(String(w || ''));
   if (!k) return '';
   if (PRON[k]) return PRON[k];
   const mine = myWords().find(m => m.w.trim().toLowerCase() === k);
@@ -734,24 +734,45 @@ function britishVoice() {
   return voices.find(v => /^en-GB/i.test(v.lang) && /Daniel|Serena|Kate|Libby|Sonia|Ryan|Google UK English/i.test(v.name))
     || voices.find(v => /^en-GB/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang)) || null;
 }
+// The standalone forms default to the wrong part of speech on some UK voices.
+function speechText(text) {
+  const key = normaliseTerm(text);
+  if (['articulate', 'advocate', 'deliberate'].includes(key)) return 'to ' + key;
+  if (!PRON[key]) return text;
+  return text.replace(/ \(.*?\)/g, '').replace(/ \+ /g, ' ')
+    .replace('noun/gerund', 'noun or gerund').replace(/\.{3}|…/g, ',')
+    .replace(/^lead (?=to\b|a miserable life)/i, 'leed ');
+}
+
 function speak(text, button) {
   if (TTS) speechSynthesis.cancel();
   if (audio) { audio.pause(); audio = null; }
   document.querySelectorAll('.speak.on').forEach(b => b.classList.remove('on'));
   const on = () => button.classList.add('on'), off = () => button.classList.remove('on');
-  const url = AUDIO[text.trim().toLowerCase()];
+  const url = AUDIO[normaliseTerm(text)];
   if (url) {
     audio = new Audio(url);
-    audio.play().then(on).catch(() => tts(text, on, off));
-    audio.onended = () => { off(); audio = null; };
+    const clip = audio;
+    const fallback = () => {
+      if (audio !== clip) return;
+      audio = null;
+      off();
+      tts(speechText(text), on, off);
+    };
+    clip.onerror = fallback;
+    clip.onended = () => { if (audio === clip) { off(); audio = null; } };
+    clip.play().then(() => { if (audio === clip) on(); }).catch(fallback);
     return;
   }
-  tts(text, on, off);
+  tts(speechText(text), on, off);
 }
 let currentUtterance = null; // iOS Safari stops speech if the utterance is not referenced elsewhere
 function tts(text, on, off) {
   if (!TTS) { toast('Speech is unavailable on this device.'); return; }
-  const u = new SpeechSynthesisUtterance(text), voice = britishVoice();
+  const voice = britishVoice();
+  // Daniel reads even “to deliberate” as the adjective. Cue the verb ending /eɪt/.
+  const spoken = text === 'to deliberate' && /Daniel/i.test(voice?.name || '') ? 'deliberayt' : text;
+  const u = new SpeechSynthesisUtterance(spoken);
   if (voice) u.voice = voice;
   u.lang = 'en-GB'; u.rate = 0.95;
   u.onstart = on; u.onend = off; u.onerror = e => { off(); if (!['interrupted','canceled'].includes(e.error)) toast('Voice unavailable. Check your English voice settings.'); };
