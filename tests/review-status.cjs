@@ -1,0 +1,57 @@
+// Run with node tests/review-status.cjs. No connection to the user's browser or Gist.
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const read = f => fs.readFileSync(f, 'utf8');
+const fields = Object.fromEntries(['query','filterLevel','vocab-filters','results','update','count','total-All','total-Reviewed','total-Fresh']
+  .map(id=>[id,{value:''}]));
+const filter = { value:'Fresh' };
+const ctx = vm.createContext({
+  assert, fields, filter, db:{cards:[],words:[],days:{}}, seed:[],
+  document:{querySelector:s=>s.includes('review-filter') ? filter : {value:'0'}},
+  $:id=>fields[id], nf:new Intl.NumberFormat('en'), updateScrollNav(){},
+  save(){}, toast(){}, icon:String, svg:String, esc:String, TTS:true,
+  localStorage:{getItem:()=>null,setItem(){}}, crypto:require('node:crypto'),
+  window:{addEventListener(){}}
+});
+const lib=read('library.js'), sync=read('sync.js');
+vm.runInContext(['lessons.js','examples.js','extras.js','pron.js'].map(read).join('\n') +
+  lib.slice(0,lib.indexOf('/* ---------- Highlight')) +
+  lib.slice(lib.indexOf('async function lookupJSON'),lib.indexOf('/* ---------- Back to top')) +
+  lib.slice(lib.indexOf('function spellButton'),lib.indexOf('let audio =')) +
+  sync.slice(0,sync.indexOf('function updateSyncUI')),ctx);
+vm.runInContext(`
+  db.words=[{w:'Earlier',addedAt:1800000000000},{w:'Later',addedAt:1900000000000}];
+  db.cards=[{q:'Word',w:'Earlier',b:2},{q:'Word',w:'Later',b:1}];
+  assert(importPastReviews(db));
+  assert(!isReviewed('Later'));
+  assert(isReviewed('EARLIER'));
+  assert.equal(allVocab()[0].w,'Later');
+  fields.query.value='later';
+  searchLibrary();
+  assert(fields.results.innerHTML.includes('Mark as reviewed: Later'));
+  const before=JSON.stringify(db.cards);
+  changeReviewStatus({dataset:{word:'Later'}});
+  assert(!fields.results.innerHTML.includes('Move to Fresh: Later'));
+  assert.equal(fields['total-Fresh'].textContent,'0');
+  assert.equal(fields['total-Reviewed'].textContent,'1');
+  assert.equal(fields['total-All'].textContent,'1');
+  filter.value='Reviewed';
+  searchLibrary();
+  assert(fields.results.innerHTML.includes('Move to Fresh: Later'));
+  const remote=payloadFrom(db,{cards:{},words:{}},0);
+  changeReviewStatus({dataset:{word:'Later'}});
+  assert(!fields.results.innerHTML.includes('Move to Fresh: Later'));
+  assert.equal(JSON.stringify(db.cards),before);
+  filter.value='All';
+  searchLibrary();
+  assert(fields.results.innerHTML.includes('Mark as reviewed: Later'));
+  setReviewed('Earlier',false);
+  assert(!importPastReviews(db));
+  const merged=mergePayload(remote,remote,db,false);
+  assert.equal(merged.db.reviewStatus.later.done,false);
+  assert.equal(merged.db.reviewStatus.earlier.done,false);
+  assert.equal(merged.db.words[1].addedAt,1900000000000);
+  assert.equal(mergeReviewStatus(db.reviewStatus,remote.db.reviewStatus).later.done,false);
+`,ctx);
+console.log('Review filters, order, undo, legacy cards and sync passed');

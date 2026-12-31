@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="studio.css?v=ipa1">
+<link rel="stylesheet" href="studio.css?v=review1">
 </head>
 <body>
 <a class="skip" href="#page">Skip to content</a>
@@ -66,8 +66,8 @@
 <script src="examples.js?v=bilingual1"></script>
 <script src="pron.js?v=ipa1"></script>
 <script src="extras.js?v=grammar1"></script>
-<script src="library.js?v=grammar1"></script>
-<script src="sync.js?v=bilingual1"></script>
+<script src="library.js?v=review1"></script>
+<script src="sync.js?v=review1"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -264,9 +264,10 @@ function add(i = -1) {
       c.ipaTried = false;
     }
     if (!isNew && c.e !== data.e) Object.assign(c, { eFa: '', source: null, machineTranslated: false });
-    if (isNew) db.cards.push({ ...data, b: 1, d: date() }); else Object.assign(c, data);
+    if (isNew) db.cards.push({ ...data, addedAt: Date.now(), b: 1, d: date() }); else Object.assign(c, data);
     const saved = isNew ? db.cards.at(-1) : c;
     const entry = registerWord(saved);
+    if (isNew) pageOffset = 0;
     repairVocabulary(db);
     finish();
     if (entry && needsUpdate(entry)) {
@@ -321,6 +322,7 @@ function review() {
   const answer = ok => {
     c.b = ok ? Math.min(5, c.b + 1) : 1;
     c.d = date([1, 3, 7, 14, 30][c.b - 1]);
+    if (['Word', 'Expression'].includes(c.q)) setReviewed(c.w, true);
     daily().reviews++;
     save(); show(); review();
   };
@@ -444,8 +446,9 @@ function validBackup(d) {
 function applyBackup(data, mode) {
   const cards = data.cards.map(c => ({ ...c, q: c.q || 'Word', e: c.e || '', b: c.b || 1, d: c.d || date() }));
   if (mode === 'replace') {
-    db = { level: data.level || db.level, cards, days: data.days, words: data.words || [] };
+    db = { level: data.level || db.level, cards, days: data.days, words: data.words || [], reviewStatus: mergeReviewStatus(data.reviewStatus) };
   } else {
+    db.reviewStatus = mergeReviewStatus(db.reviewStatus, data.reviewStatus);
     const key = c => (c.w + '|' + c.a).trim().toLowerCase();
     const have = new Set(db.cards.map(key));
     for (const c of cards) if (!have.has(key(c))) { db.cards.push(c); have.add(key(c)); }
@@ -459,6 +462,7 @@ function applyBackup(data, mode) {
     }
   }
   repairVocabulary(db);
+  importPastReviews(db);
   for (const k in db.days) db.days[k] = { done: [], reviews: 0, notes: {}, ...db.days[k] };
   save();
   finish();
@@ -477,6 +481,7 @@ if (repairVocabulary(db)) {
   }
   save();
 }
+if (importPastReviews(db)) save();
 const initial = tabs.indexOf(location.hash.slice(1));
 show(initial >= 0 ? initial : 0, false);
 initSync();

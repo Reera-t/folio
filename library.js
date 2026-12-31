@@ -241,9 +241,74 @@ function ipaFromWikitext(wt) {
   const pick = lines.find(l => /a=[^}|]*(RP|UK|Britain|England)/i.test(l)) || lines[0]; if (!pick) return '';
   return pick.replace(/^.*?\{\{IPA\|en\|/, '').replace(/\}\}.*$/, '').split('|').map(s => s.trim()).find(s => /^[\/\[]/.test(s)) || '';
 }
+// Older personal words have no creation timestamp. Preserve their saved order
+// between the original library and the later sentence vocabulary release.
+const sentenceBatch = new Set(sentenceVocabulary.map(([w]) => normaliseTerm(w)));
+const newestFirst = (a, b) => (b.addedAt || 0) - (a.addedAt || 0);
+function vocabOrder(v) {
+  if (v.addedAt) return v.addedAt;
+  if (v.mine) return 2;
+  if (sentenceBatch.has(normaliseTerm(v.w))) return 1798737746000;
+  return 1;
+}
 function allVocab() {
   const personal = new Set(myWords().map(m => normaliseTerm(m.w)));
-  return [...myWords().map(m => ({ w: m.w, fa: m.fa, note: m.a, ex: m.e ? [studyLevels.get(normaliseTerm(m.w)) || byTerm.get(normaliseTerm(m.w))?.[0] || 'New', m.e, m.eFa, m.source, m.machineTranslated] : knownExample(m.w), also: [], phrases: [], mine: true })), ...vocab.filter(v => !personal.has(normaliseTerm(v.w)))];
+  const added = myWords().map(m => ({
+    w: m.w, fa: m.fa, note: m.a, addedAt: m.addedAt, mine: true, also: [], phrases: [],
+    ex: m.e ? [studyLevels.get(normaliseTerm(m.w)) || byTerm.get(normaliseTerm(m.w))?.[0] || 'New',
+      m.e, m.eFa, m.source, m.machineTranslated] : knownExample(m.w)
+  }));
+  return [...added, ...vocab.filter(v => !personal.has(normaliseTerm(v.w)))]
+    .sort((a, b) => vocabOrder(b) - vocabOrder(a));
+}
+
+// Retain explicit Fresh decisions so an older sync cannot resurrect Reviewed.
+function mergeReviewStatus(...sources) {
+  const result = Object.create(null);
+  for (const source of sources) {
+    for (const [key, status] of Object.entries(source || {})) {
+      if (typeof status?.done !== 'boolean' || !Number.isFinite(status.at)) continue;
+      if (!result[key] || status.at > result[key].at) result[key] = status;
+    }
+  }
+  return result;
+}
+function importPastReviews(data) {
+  let changed = false;
+  for (const c of data.cards) {
+    if (!(c.b > 1) || !['Word', 'Expression'].includes(c.q)) continue;
+    const key = normaliseTerm(c.w);
+    if (Object.hasOwn(data.reviewStatus || {}, key)) continue;
+    (data.reviewStatus ??= {})[key] = { done: true, at: 0 };
+    changed = true;
+  }
+  return changed;
+}
+const isReviewed = w => db.reviewStatus?.[normaliseTerm(w)]?.done === true;
+function setReviewed(w, done) {
+  const key = normaliseTerm(w);
+  const states = db.reviewStatus ??= {};
+  states[key] = { done, at: Math.max(Date.now(), (states[key]?.at || 0) + 1) };
+}
+function changeReviewStatus(button) {
+  const w = button.dataset.word;
+  const done = !isReviewed(w);
+  setReviewed(w, done);
+  save();
+  searchLibrary(pageOffset);
+  toast('“' + w + '” moved to ' + (done ? 'Reviewed' : 'Fresh'));
+}
+const reviewFilters = ['Fresh', 'Reviewed', 'All'];
+function filterVocab(entries, filter) {
+  return filter === 'All' ? entries : entries.filter(v => isReviewed(v.w) === (filter === 'Reviewed'));
+}
+function vocabularyResults(matches) {
+  const entries = allVocab().filter(matches);
+  const reviewed = entries.filter(v => isReviewed(v.w)).length;
+  const counts = { Fresh: entries.length - reviewed, Reviewed: reviewed, All: entries.length };
+  for (const name of reviewFilters) $('total-' + name).textContent = nf.format(counts[name]);
+  const filter = document.querySelector('input[name="review-filter"]:checked').value;
+  return filterVocab(entries, filter).map(v => () => vocabEntry(v));
 }
 const scopes = [['Vocabulary', () => allVocab().length], ['Grammar', () => grammar.length], ['Lessons', () => exchanges.length], ['Cards', () => activeCards().length], ['Sentence words', () => sentenceIndex().length]];
 
@@ -259,6 +324,12 @@ function library() {
     <select id="filterLevel" aria-label="Level" onchange="searchLibrary()"><option value="">All levels</option><option>B1</option><option>B2</option><option>C1</option><option>C2</option></select>
     <span class="count" id="count" aria-live="polite"></span>
   </div>
+  <div id="vocab-filters" class="vocab-filters">
+    <div class="segmented" role="radiogroup" aria-label="Vocabulary review status">
+      ${reviewFilters.map(name => `<label><input type="radio" name="review-filter" value="${name}" ${name === 'All' ? 'checked' : ''} onchange="searchLibrary()">${name} <span class="n" id="total-${name}"></span></label>`).join('')}
+    </div>
+    <small class="muted">Newest first</small>
+  </div>
   <div id="results" class="results"></div>`;
   searchLibrary();
   renderLookupReport();
@@ -272,6 +343,7 @@ function searchLibrary(offset = 0) {
   const term = $('query').value.trim().toLowerCase(), scope = +document.querySelector('input[name="scope"]:checked').value;
   const level = $('filterLevel').value;
   pageOffset = offset;
+  $('vocab-filters').hidden = scope !== 0;
   $('filterLevel').hidden = scope === 1 || scope === 2 || scope === 4;
   // Match English prefixes at word boundaries, including in sample sentences.
   const query = normaliseTerm(term);
@@ -285,10 +357,10 @@ function searchLibrary(offset = 0) {
   };
   const ok = lv => !level || lv === level;
   const list = [
-    () => allVocab().filter(v => ok(v.ex?.[0]) && match(v.w, v.fa, v.note, ...v.also, ...v.phrases.flat(), ...(v.ex || []))).map(v => () => vocabEntry(v)),
-    () => grammar.filter(g => match(g[0], g[1], g[2], Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat())).map(g => () => grammarEntry(g)),
-    () => exchanges.filter(([q, a]) => match(q, a)).map(x => () => lessonEntry(x)),
-    () => activeCards().filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c)),
+    () => vocabularyResults(v => ok(v.ex?.[0]) && match(v.w, v.fa, v.note, ...v.also, ...v.phrases.flat(), ...(v.ex || []))),
+    () => [...grammar].reverse().filter(g => match(g[0], g[1], g[2], Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat())).map(g => () => grammarEntry(g)),
+    () => [...exchanges].sort((a, b) => b[2] - a[2]).filter(([q, a]) => match(q, a)).map(x => () => lessonEntry(x)),
+    () => activeCards().sort(newestFirst).filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c)),
     () => sentenceIndex().filter(x => x.w.startsWith(query)).map(x => () => sentenceEntry(x))
   ][scope]();
   if (offset && offset >= list.length) return searchLibrary(offset - PAGE);
@@ -303,7 +375,7 @@ function searchLibrary(offset = 0) {
     : `<div class="pager"><span class="pginfo">${nf.format(list.length)} result${list.length === 1 ? '' : 's'}</span></div>`;
   $('results').innerHTML = list.length
     ? list.slice(offset, offset + PAGE).map(f => f()).join('') + pager
-    : `<div class="empty"><b>No matches</b>Try another word or level.</div>`;
+    : `<div class="empty"><b>No matches</b>${scope === 0 ? 'Try All, another search or a different level.' : 'Try another search or level.'}</div>`;
   updateScrollNav();
 }
 
@@ -325,7 +397,7 @@ function gotoPage(p) { searchLibrary((p - 1) * PAGE); scrollTo({ top: 0, behavio
 
 /* ---------- Entries ---------- */
 function toggleButton(w, a, q, e = '') {
-  const on = !!findCard(w), label = on ? 'Remove from review' : 'Add to review';
+  const on = !!findCard(w), label = on ? 'Remove from deck' : 'Add to deck';
   return `<button type="button" class="btn icon-btn add-toggle" aria-pressed="${on}" aria-label="${label}: ${attr(w)}" title="${label}" data-w="${attr(w)}" data-a="${attr(a)}" data-q="${q}" data-e="${attr(e)}" onclick="toggleReview(this)">${icon(on ? 'check' : 'plus')}</button>`;
 }
 const attr = s => esc(s || '').replaceAll('"', '&quot;');
@@ -335,16 +407,17 @@ function toggleReview(b) {
   if (card) { removed.set(w, card); db.cards.splice(db.cards.indexOf(card), 1); }
   else {
     const entry = wordRecord(w);
-    db.cards.push(removed.get(w) || { w, a: entry && !entry.a ? '' : a, q, e, b: 1, d: date(),
+    db.cards.push(removed.get(w) || { addedAt: Date.now(), w, a: entry && !entry.a ? '' : a, q, e, b: 1, d: date(),
       eFa: entry?.eFa, source: entry?.source, machineTranslated: entry?.machineTranslated });
   }
   save();
   b.outerHTML = toggleButton(w, a, q, e);
   refreshCounts();
-  toast(card ? `Removed “${w}” from review` : `Added “${w}” to review`);
+  toast(card ? `Removed “${w}” from deck` : `Added “${w}” to deck`);
 }
 
 function vocabEntry(v) {
+  const reviewed = isReviewed(v.w);
   const level = v.ex && v.ex[0] !== 'New' ? levelBadge(v.ex[0]) : '', ipa = ipaFor(v.w);
   return `<article class="entry">
     <div class="entry-head"><span class="word" dir="auto">${esc(v.w)}</span>${ipa ? `<span class="ipa" lang="en-fonipa">${esc(ipa)}</span>` : ''}${speakButton(v.w)}${spellButton(v.w)}${level}</div>
@@ -354,6 +427,10 @@ function vocabEntry(v) {
     ${v.also.length ? `<p class="also">Also: ${esc(v.also.join(', '))}</p>` : ''}
     ${v.phrases.length ? `<details class="phrases"><summary>${v.phrases.length} related phrase${v.phrases.length === 1 ? '' : 's'}</summary><ul>${v.phrases.map(([w, fa]) => `<li><span dir="auto">${esc(w)}</span>${fa ? `<span lang="fa" dir="rtl">${esc(fa)}</span>` : ''}</li>`).join('')}</ul></details>` : ''}
     ${v.ex ? exampleHTML(v.w, false, v.ex) : ''}
+    <div class="review-status">
+      <button class="btn btn-quiet btn-sm" type="button" data-word="${attr(v.w)}" onclick="changeReviewStatus(this)"
+        aria-label="${reviewed ? 'Move to Fresh' : 'Mark as reviewed'}: ${attr(v.w)}">${reviewed ? '✓ Reviewed · Move to Fresh' : 'Mark as reviewed'}</button>
+    </div>
   </article>`;
 }
 
@@ -400,7 +477,7 @@ function saveSentenceWord(button) {
   const sample = sentenceIndex().find(x => x.w === word)?.samples[0];
   if (!sample || wordRecord(word)) return;
   const [, e, eFa, source, machineTranslated] = sample;
-  myWords().unshift({ w: word, a: '', fa: '', e, eFa, source, machineTranslated, auto: true });
+  myWords().unshift({ addedAt: Date.now(), w: word, a: '', fa: '', e, eFa, source, machineTranslated, auto: true });
   save();
   refreshCounts();
   searchLibrary(pageOffset);
@@ -455,10 +532,10 @@ document.addEventListener('selectionchange', () => {
 picker.onpointerdown = e => e.preventDefault();
 picker.onclick = () => {
   const low = picked.toLowerCase(), exists = allVocab().some(v => [v.w, ...v.also, ...v.phrases.map(p => p[0])].some(w => w.toLowerCase() === low));
-  if (!exists) { myWords().unshift({ w: picked, a: '', e: '', fa: '', auto: true }); repairVocabulary(db); save(); queueWord(picked); }
+  if (!exists) { myWords().unshift({ addedAt: Date.now(), w: picked, a: '', e: '', fa: '', auto: true }); repairVocabulary(db); save(); queueWord(picked); }
   getSelection().removeAllRanges();
   picker.hidden = true;
-  if (tab === 1) { refreshCounts(); if (!$('modal').open) searchLibrary(pageOffset); }
+  if (tab === 1) { refreshCounts(); if (!$('modal').open) searchLibrary(exists ? pageOffset : 0); }
   toast(exists ? 'Already in your library' : 'Saved. Looking up word details…');
 };
 
@@ -496,7 +573,7 @@ function registerWord(card) {
   }
   let entry = wordRecord(card.w);
   if (!entry) {
-    entry = { w: card.w, a: card.a, fa: '', e: card.e, auto: true };
+    entry = { addedAt: Date.now(), w: card.w, a: card.a, fa: '', e: card.e, auto: true };
     myWords().unshift(entry);
   } else if (card.e && card.e !== entry.e) {
     Object.assign(entry, { e: card.e, eFa: '', source: null, auto: true });

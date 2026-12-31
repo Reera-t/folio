@@ -127,6 +127,8 @@ function mergePayload(base, remote, localData, firstSync) {
 
       if (chosen && chosen.u >= Math.max(localDel, remoteDel)) {
         delete syncStore.deleted[type][key];
+        const added = [l, r, b].map(item => item?.addedAt).filter(t => t > 0);
+        if (added.length) chosen.addedAt = Math.min(...added);
         merged[type].push(chosen);
       } else {
         const time = Math.max(localDel, remoteDel);
@@ -161,6 +163,8 @@ function mergePayload(base, remote, localData, firstSync) {
   // Level is last-write-wins using the time it changed.
   if (localData.level !== baseDb.level) syncStore.levelTime = now;
   if ((remote?.levelTime || 0) > syncStore.levelTime && remoteDb?.level) merged.level = remoteDb.level;
+  merged.reviewStatus = mergeReviewStatus(baseDb.reviewStatus, remoteDb?.reviewStatus, localData.reviewStatus);
+  importPastReviews(merged);
   repairVocabulary(merged);
   return payloadFrom(merged, mergedDeleted, Math.max(syncStore.levelTime, remote?.levelTime || 0), now);
 }
