@@ -1074,3 +1074,7 @@ main { max-width: 920px; margin: 0 auto; padding-inline: 24px; }
 .toast { top: auto; right: auto; margin: 0; border: 0; bottom: calc(96px + env(safe-area-inset-bottom)); }
 .toast:not(.show) { visibility: hidden; }
 .skill .prompt, .lesson .prompt { font-style: normal; font-weight: 600; font-size: 18px; }
+
+.lookup-errors { margin-bottom: var(--sp-4); overflow-wrap: anywhere; }
+.lookup-errors ul { padding-inline-start: 1.25em; margin-block: var(--sp-3); }
+.lookup-errors li + li { margin-top: var(--sp-2); }

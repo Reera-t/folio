@@ -106,7 +106,8 @@ function library() {
   const scope = pendingScope ?? 0;
   pendingScope = null;
   $('page').innerHTML = `
-  <div class="page-head"><h1>Library</h1><button type="button" class="btn btn-primary" id="update" onclick="updateWords(this)" hidden></button></div>
+  <div class="page-head"><h1>Library</h1><button type="button" class="btn btn-primary" id="update" onclick="updateWords()" hidden></button></div>
+  <div id="lookup-report" role="status"></div>
   <div class="search">${icon('search')}<input id="query" class="input" type="search" aria-label="Search the library" placeholder="Search English or فارسی" autocomplete="off" oninput="searchLibrary()"></div>
   <div class="filters">
     <div class="segmented" role="radiogroup" aria-label="Category">${scopes.map(([name, count], i) => `<label><input type="radio" name="scope" value="${i}" ${i === scope ? 'checked' : ''} onchange="searchLibrary()">${name} <span class="n" data-n="${i}">${nf.format(count())}</span></label>`).join('')}</div>
@@ -115,6 +116,7 @@ function library() {
   </div>
   <div id="results" class="results"></div>`;
   searchLibrary();
+  renderLookupReport();
 }
 
 function refreshCounts() {
@@ -137,7 +139,8 @@ function searchLibrary(offset = 0) {
   if (offset && offset >= list.length) return searchLibrary(offset - PAGE);
   const pending = myWords().filter(needsUpdate).length + activeCards().filter(c => !c.w.includes(' ') && !c.ipa && !c.ipaTried && !PRON[c.w.trim().toLowerCase()]).length;
   $('update').hidden = !pending;
-  $('update').textContent = `Update ${pending} word${pending === 1 ? '' : 's'}`;
+  $('update').disabled = updatingWords;
+  $('update').textContent = updatingWords ? 'Updating…' : `Update ${pending} word${pending === 1 ? '' : 's'}`;
   $('count').textContent = `${nf.format(list.length)} result${list.length === 1 ? '' : 's'}`;
   const pages = Math.ceil(list.length / PAGE), current = Math.floor(offset / PAGE) + 1;
   const pager = pages > 1
@@ -245,42 +248,89 @@ picker.onclick = () => {
   toast(exists ? 'Already in your library' : 'Saved. Open Library and press Update.');
 };
 
-const getJSON = async url => { try { const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); return r.ok ? await r.json() : null; } catch { return null; } };
+async function lookupJSON(url) {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (response.status === 404) return { error: 'No dictionary entry. Check the spelling or try the base form.' };
+    if (response.status === 429) return { error: 'Too many requests. Try again later.' };
+    if (!response.ok) return { error: `Service returned HTTP ${response.status}.` };
+    return { data: await response.json() };
+  } catch (error) {
+    if (error.name === 'TimeoutError') return { error: 'Request timed out after 8 seconds.' };
+    if (error.name === 'SyntaxError') return { error: 'The service returned an unreadable response.' };
+    return { error: 'Could not reach the service. Check your connection.' };
+  }
+}
+const getJSON = async url => (await lookupJSON(url)).data;
+let updatingWords = false;
+let definitionFailures = new Map();
+
+function renderLookupReport() {
+  const report = $('lookup-report');
+  if (!report) return;
+  report.innerHTML = definitionFailures.size ? `
+    <section class="panel lookup-errors">
+      <h3>Missing English definitions (${definitionFailures.size})</h3>
+      <ul>${Array.from(definitionFailures, ([word, reason]) =>
+        `<li><strong dir="auto">${esc(word)}</strong> — ${esc(reason)}</li>`).join('')}</ul>
+      <button class="btn btn-primary" type="button" onclick="updateWords(true)" ${updatingWords ? 'disabled' : ''}>Retry failed words</button>
+    </section>` : '';
+}
+
 // A word needs updating until it has a meaning and a pronunciation has been looked up once.
 const needsUpdate = m => !m.a || (!m.ipa && !m.ipaTried);
-async function updateWords(button) {
-  button.disabled = true;
-  button.textContent = 'Updating…';
-  let failed = 0, filled = 0;
+async function updateWords(retry = false) {
+  if (updatingWords) return;
+  updatingWords = true;
+  $('update').disabled = true;
+  $('update').textContent = 'Updating…';
+  renderLookupReport();
+  try {
+    await runWordLookups(retry);
+  } finally {
+    updatingWords = false;
+    if ($('query')) searchLibrary(pageOffset);
+    renderLookupReport();
+    refreshCounts();
+  }
+}
+
+async function runWordLookups(retry) {
+  const failures = new Map();
+  let filled = 0;
   for (const m of myWords().filter(needsUpdate)) {
-    const q = encodeURIComponent(m.w.toLowerCase());
+    if (retry && (m.a || !definitionFailures.has(m.w))) continue;
+    const q = encodeURIComponent(m.w.trim().toLowerCase());
     const [dict, tr, wiki] = await Promise.all([
-      m.a ? null : getJSON('https://api.dictionaryapi.dev/api/v2/entries/en/' + q),
-      m.a && m.fa ? null : getJSON(`https://api.mymemory.translated.net/get?q=${q}&langpair=en|fa`),
-      m.ipa ? null : getJSON(`https://en.wiktionary.org/w/api.php?action=parse&page=${q}&prop=wikitext&format=json&formatversion=2&origin=*`)
+      m.a ? null : lookupJSON('https://api.dictionaryapi.dev/api/v2/entries/en/' + q),
+      retry || (m.a && m.fa) ? null : getJSON(`https://api.mymemory.translated.net/get?q=${q}&langpair=en|fa`),
+      retry || m.ipa ? null : getJSON(`https://en.wiktionary.org/w/api.php?action=parse&page=${q}&prop=wikitext&format=json&formatversion=2&origin=*`)
     ]);
-    const defs = dict?.[0]?.meanings?.flatMap(x => x.definitions) || [];
+    const meanings = dict?.data?.[0]?.meanings;
+    const defs = Array.isArray(meanings) ? meanings.flatMap(x => x?.definitions || [])
+      .filter(d => typeof d?.definition === 'string' && d.definition.trim()) : [];
     const local = sentences.find(x => x[1].toLowerCase().includes(m.w.toLowerCase()));
     m.a = m.a || defs[0]?.definition || '';
     m.fa = m.fa || (tr?.responseStatus == 200 ? tr.responseData.translatedText : '');
     m.e = m.e || local?.[1] || defs.find(d => d.example)?.example || '';
     if (wiki) { m.ipa = ipaFromWikitext(wiki?.parse?.wikitext || ''); m.ipaTried = true; }
-    if (!m.a) failed++;
+    if (!m.a) failures.set(m.w, dict?.error || 'The dictionary returned no English definition.');
     // Fill in review cards that were saved without a meaning
     for (const c of db.cards) if (c.w.trim().toLowerCase() === m.w.trim().toLowerCase() && !c.a && m.a) { c.a = m.a; c.e = c.e || m.e; filled++; }
   }
-  // Pronunciation for single-word review cards that were added directly
+  if (!retry) await updateCardPronunciations();
+  definitionFailures = failures;
+  save();
+  if (!failures.size) toast(`Library updated${filled ? `, ${filled} card${filled === 1 ? '' : 's'} filled in` : ''}`);
+}
+
+async function updateCardPronunciations() {
   for (const c of activeCards()) {
     if (c.w.includes(' ') || c.ipa || c.ipaTried || PRON[c.w.trim().toLowerCase()]) continue;
     const wiki = await getJSON(`https://en.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(c.w.trim().toLowerCase())}&prop=wikitext&format=json&formatversion=2&origin=*`);
     c.ipa = wiki ? ipaFromWikitext(wiki?.parse?.wikitext || '') : '';
     c.ipaTried = true;
   }
-  save();
-  button.disabled = false;
-  if ($('query')) searchLibrary();
-  refreshCounts();
-  toast(failed ? `${failed} not found. Check the connection or spelling, then try again.` : `Library updated${filled ? `, ${filled} card${filled === 1 ? '' : 's'} filled in` : ''}`);
 }
 
 /* ---------- Back to top / jump to the bottom on long Library lists ---------- */
