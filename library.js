@@ -55,7 +55,7 @@ function activeCards() { return db.cards.filter(c => !retiredKeys.has(JSON.strin
 const findCard = w => activeCards().find(c => c.w.trim().toLowerCase() === w.trim().toLowerCase());
 
 function levelBadge(level) { return `<span class="badge ${level}">${level}</span>`; }
-const normaliseTerm = text => text.trim().toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ');
+const normaliseTerm = (text = '') => text.trim().toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ');
 const reviewed = new Map([...studyExamples].map(([word, pair]) => [normaliseTerm(word), ['New', ...pair]]));
 const byTerm = new Map([...examples].map(([word, item]) => [normaliseTerm(word), item]));
 function containsTerm(sentence, word) {
@@ -70,14 +70,14 @@ function cardExample(c, showLevel = false) {
   const item = knownExample(c.w);
   if (!c.e || c.e === item?.[1]) return exampleHTML(c.w, showLevel, item);
   const pair = sentences.find(x => x[1] === c.e);
-  return exampleHTML(c.w, false, ['New', c.e, pair?.[2] || c.eFa || '']);
+  return exampleHTML(c.w, false, ['New', c.e, pair?.[2] || c.eFa || '', c.source, c.machineTranslated]);
 }
 
 function exampleHTML(word, showLevel = false, given) {
   const item = given || knownExample(word);
   if (!item) return '';
-  const [level, en, fa] = item;
-  return `<section class="example">${showLevel && level !== 'New' ? levelBadge(level) : ''}<p lang="en" dir="ltr">${esc(en)}</p>${fa ? `<p lang="fa" dir="rtl">${esc(fa)}</p>` : ''}</section>`;
+  const [level, en, fa, source, machine] = item;
+  return `<section class="example">${showLevel && level !== 'New' ? levelBadge(level) : ''}<p lang="en" dir="ltr">${esc(en)}</p>${fa ? `<p lang="fa" dir="rtl">${esc(fa)}</p>` : ''}${machine ? '<small>Machine translation</small>' : ''}${sourceHTML(source)}</section>`;
 }
 
 /* ---------- Lessons: titles, and the speaking transcript shown as one conversation ---------- */
@@ -144,7 +144,7 @@ function repairVocabulary(data) {
   for (const entry of data.words || []) {
     const key = normaliseTerm(entry.w);
     const pair = reviewed.get(key);
-    if (!pair || entry.eFa === pair[2]) continue;
+    if (!pair || entry.eFa === pair[2] || (entry.auto && entry.e && entry.e !== pair[1])) continue;
     originals.set(key, { ...entry });
     entry.e = pair[1];
     entry.eFa = pair[2];
@@ -159,7 +159,7 @@ function repairVocabulary(data) {
   for (const card of data.cards) {
     const key = normaliseTerm(card.w);
     const item = knownExample(card.w);
-    if (!item) continue;
+    if (!item || (card.eFa && !originals.has(key))) continue;
     const meaning = manualMeanings.get(key);
     const original = originals.get(key);
     const sense = meaning || exampleSenses.get(key);
@@ -199,7 +199,7 @@ function ipaFromWikitext(wt) {
   const pick = lines.find(l => /a=[^}|]*(RP|UK|Britain|England)/i.test(l)) || lines[0]; if (!pick) return '';
   return pick.replace(/^.*?\{\{IPA\|en\|/, '').replace(/\}\}.*$/, '').split('|').map(s => s.trim()).find(s => /^[\/\[]/.test(s)) || '';
 }
-const allVocab = () => [...myWords().map(m => ({ w: m.w, fa: m.fa, note: m.a, ex: knownExample(m.w) || (m.e ? ['New', m.e, m.eFa] : null), also: [], phrases: [], mine: true })), ...vocab];
+const allVocab = () => [...myWords().map(m => ({ w: m.w, fa: m.fa, note: m.a, ex: m.e ? ['New', m.e, m.eFa, m.source, m.machineTranslated] : knownExample(m.w), also: [], phrases: [], mine: true })), ...vocab];
 const scopes = [['Vocabulary', () => allVocab().length], ['Grammar', () => grammar.length], ['Lessons', () => exchanges.length], ['Cards', () => activeCards().length]];
 
 function library() {
@@ -278,7 +278,11 @@ const removed = new Map(); // keeps box and due date if the removal is undone
 function toggleReview(b) {
   const { w, a, q, e } = b.dataset, card = findCard(w);
   if (card) { removed.set(w, card); db.cards.splice(db.cards.indexOf(card), 1); }
-  else db.cards.push(removed.get(w) || { w, a, q, e, b: 1, d: date() });
+  else {
+    const entry = wordRecord(w);
+    db.cards.push(removed.get(w) || { w, a: entry && !entry.a ? '' : a, q, e, b: 1, d: date(),
+      eFa: entry?.eFa, source: entry?.source, machineTranslated: entry?.machineTranslated });
+  }
   save();
   b.outerHTML = toggleButton(w, a, q, e);
   refreshCounts();
@@ -288,7 +292,7 @@ function toggleReview(b) {
 function vocabEntry(v) {
   const level = v.ex && v.ex[0] !== 'New' ? levelBadge(v.ex[0]) : '', ipa = ipaFor(v.w);
   return `<article class="entry">
-    <div class="entry-head"><span class="word" dir="auto">${esc(v.w)}</span>${ipa ? `<span class="ipa" lang="en-fonipa">${esc(ipa)}</span>` : ''}${speakButton(v.w)}${level}</div>
+    <div class="entry-head"><span class="word" dir="auto">${esc(v.w)}</span>${ipa ? `<span class="ipa" lang="en-fonipa">${esc(ipa)}</span>` : ''}${speakButton(v.w)}${spellButton(v.w)}${level}</div>
     ${toggleButton(v.w, v.fa || v.note || 'Add a meaning', v.w.includes(' ') ? 'Expression' : 'Word', v.ex?.[1])}
     ${v.fa ? `<span class="fa" lang="fa" dir="rtl">${esc(v.fa)}</span>` : ''}
     ${v.note ? `<p class="answer">${esc(v.note)}</p>` : v.mine ? '<p class="answer">Waiting for an update</p>' : ''}
@@ -318,7 +322,7 @@ function lessonEntry([q, a, i, j]) {
 function cardEntry(c) {
   return `<article class="entry">
     <div class="entry-head"><span class="chip">${esc(c.q)}</span><span>Box ${c.b}</span><span>${c.d <= date() ? 'Due today' : 'Due ' + fmtDate(c.d)}</span></div>
-    <div class="entry-head"><span class="word" dir="auto">${esc(c.w)}</span>${ipaFor(c.w) ? `<span class="ipa" lang="en-fonipa">${esc(ipaFor(c.w))}</span>` : ''}${speakButton(c.w)}</div>
+    <div class="entry-head"><span class="word" dir="auto">${esc(c.w)}</span>${ipaFor(c.w) ? `<span class="ipa" lang="en-fonipa">${esc(ipaFor(c.w))}</span>` : ''}${speakButton(c.w)}${spellButton(c.w)}</div>
     <p class="answer" dir="auto">${c.a ? esc(c.a) : '<span class="muted">Meaning pending: press Update above to fetch it.</span>'}</p>
     ${cardExample(c)}
     <div class="entry-actions"><button type="button" class="btn btn-quiet btn-sm" onclick="add(${db.cards.indexOf(c)})">Edit</button></div>
@@ -341,17 +345,17 @@ document.addEventListener('selectionchange', () => {
 picker.onpointerdown = e => e.preventDefault();
 picker.onclick = () => {
   const low = picked.toLowerCase(), exists = allVocab().some(v => [v.w, ...v.also, ...v.phrases.map(p => p[0])].some(w => w.toLowerCase() === low));
-  if (!exists) { myWords().unshift({ w: picked, a: '', e: '', fa: '' }); save(); }
+  if (!exists) { myWords().unshift({ w: picked, a: '', e: '', fa: '', auto: true }); repairVocabulary(db); save(); queueWord(picked); }
   getSelection().removeAllRanges();
   picker.hidden = true;
   if (tab === 1) { refreshCounts(); if (!$('modal').open) searchLibrary(pageOffset); }
-  toast(exists ? 'Already in your library' : 'Saved. Open Library and press Update.');
+  toast(exists ? 'Already in your library' : 'Saved. Looking up word details…');
 };
 
 async function lookupJSON(url) {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (response.status === 404) return { error: 'No dictionary entry. Check the spelling or try the base form.' };
+    if (response.status === 404) return { status: 404, error: 'No dictionary entry. Check the spelling or try the base form.' };
     if (response.status === 429) return { error: 'Too many requests. Try again later.' };
     if (!response.ok) return { error: `Service returned HTTP ${response.status}.` };
     return { data: await response.json() };
@@ -363,69 +367,214 @@ async function lookupJSON(url) {
 }
 const getJSON = async url => (await lookupJSON(url)).data;
 let updatingWords = false;
-let definitionFailures = new Map();
+// Keep the saved word as the durable queue. Never hold a database reference over a sync.
+const wordRecord = w => myWords().find(m => normaliseTerm(m.w) === normaliseTerm(w));
+const pendingWords = new Set();
+function queueWord(w) {
+  pendingWords.add(normaliseTerm(w));
+  if (!updatingWords) updateWords(false, true);
+}
+
+function registerWord(card) {
+  if (!['Word', 'Expression'].includes(card.q) || !/^[a-z][a-z'’ -]*$/i.test(card.w)) return;
+  const key = normaliseTerm(card.w);
+  const builtIn = vocab.find(v => normaliseTerm(v.w) === key);
+  if (builtIn && (!card.e || card.e === builtIn.ex?.[1])) {
+    card.a ||= builtIn.fa;
+    card.e ||= builtIn.ex?.[1];
+    return;
+  }
+  let entry = wordRecord(card.w);
+  if (!entry) {
+    entry = { w: card.w, a: card.a, fa: '', e: card.e, auto: true };
+    myWords().unshift(entry);
+  } else if (card.e && card.e !== entry.e) {
+    Object.assign(entry, { e: card.e, eFa: '', source: null, auto: true });
+  }
+  card.a ||= entry.a;
+  card.e ||= entry.e;
+  if (card.e && card.e === entry.e) {
+    card.eFa = entry.eFa;
+    card.source = entry.source;
+    card.machineTranslated = entry.machineTranslated;
+  }
+  return entry;
+}
+
+function sourceHTML(source) {
+  if (!Array.isArray(source)) return '';
+  return source.filter(x => Number.isInteger(x.id)).map(x =>
+    `<small><a href="https://tatoeba.org/en/sentences/show/${x.id}" target="_blank" rel="noopener">Tatoeba · ${esc(x.owner || 'anonymous')}</a> · <a href="https://creativecommons.org/licenses/by/2.0/fr/">CC BY 2.0 FR</a></small>`
+  ).join('');
+}
+
+const persianText = s => typeof s === 'string' && /[آ-ی]/.test(s);
+async function translateFa(text) {
+  const result = await lookupJSON('https://api.mymemory.translated.net/get?langpair=en%7Cfa&q=' + encodeURIComponent(text));
+  const fa = result.data?.responseData?.translatedText;
+  return result.data?.responseStatus == 200 && persianText(fa) ? fa.trim() : '';
+}
+function usableSentence(s, word) {
+  return typeof s === 'string' && s.length <= 220 && s.trim().split(/\s+/).length >= 4 &&
+    /^[A-Z].*[.!?]$/.test(s) && containsTerm(s, word);
+}
+async function corpusExample(word) {
+  const url = 'https://api.tatoeba.org/unstable/sentences?lang=eng&sort=relevance&limit=20&q=' + encodeURIComponent(word);
+  const approved = x => x && !x.is_unapproved && x.license === 'CC BY 2.0 FR' && Number.isInteger(x.id);
+  const credit = ({id, owner}) => ({id, owner});
+  for (const suffix of ['&showtrans=matching&trans%3Alang=pes', '']) {
+    const result = await getJSON(url + suffix);
+    for (const x of Array.isArray(result?.data) ? result.data : []) {
+      if (!approved(x) || !usableSentence(x.text, word)) continue;
+      const fa = Array.isArray(x.translations) && x.translations.find(t => approved(t) && t.is_direct && t.lang === 'pes' && persianText(t.text));
+      if (suffix && !fa) continue;
+      return { e: x.text, eFa: fa?.text || '', source: [credit(x), ...(fa ? [credit(fa)] : [])] };
+    }
+  }
+  return {};
+}
+
+async function enrichWord(m) {
+  const key = normaliseTerm(m.w), q = encodeURIComponent(key);
+  const exact = knownExample(key);
+  const local = exact || sentences.find(x => usableSentence(x[1], key));
+  const issues = [];
+  m.suggestion = '';
+  m.ipa ||= PRON[key] || '';
+  const [dict, wiki, fa] = await Promise.all([
+    !m.a || (!m.e && !local) ? lookupJSON('https://api.dictionaryapi.dev/api/v2/entries/en/' + q) : null,
+    m.ipa || m.ipaTried ? null : getJSON('https://en.wiktionary.org/w/api.php?action=parse&prop=wikitext&format=json&formatversion=2&origin=*&page=' + q),
+    m.fa || translateFa(m.w)
+  ]);
+  m.fa = fa;
+  const entries = Array.isArray(dict?.data) ? dict.data.filter(x => normaliseTerm(x.word || '') === key) : [];
+  const defs = entries.flatMap(x => x.meanings || []).flatMap(x => x.definitions || []).filter(x => x?.definition);
+  const matching = defs.find(d => usableSentence(d.example, key));
+  // Only a dictionary's own example establishes a specific sense.
+  const senses = [...new Set(defs.map(d => d.definition))].slice(0, 3);
+  m.a ||= !m.e && !local && matching ? matching.definition :
+    senses.length > 1 ? senses.map((d, i) => (i + 1) + '. ' + d).join('\n') : senses[0] || '';
+  m.ipa ||= ipaFromWikitext(wiki?.parse?.wikitext || '') || entries[0]?.phonetic || '';
+  m.ipaTried = !!(wiki || m.ipa);
+  if (!m.e && local) [, m.e, m.eFa] = local;
+  if (!m.e && matching) m.e = matching.example;
+  if (!m.e && m.auto) Object.assign(m, await corpusExample(key));
+  if (!m.a && m.e && m.fa && (exact || m.source || local || key.includes(' ') && containsTerm(m.e, key))) m.a = m.fa;
+  if (!m.a || (dict?.status === 404 && !m.e)) {
+    issues.push(dict?.error || 'No English definition found.');
+    if (dict?.status === 404 && /^[a-z]+$/.test(key)) {
+      const options = await getJSON('https://api.datamuse.com/words?sp=' + q + '&max=5');
+      const candidate = Array.isArray(options) && options.find(x => /^[a-z]+$/i.test(x.word) && x.word !== key);
+      if (candidate) {
+        m.suggestion = candidate.word;
+        issues.push('Did you mean “' + candidate.word + '”?');
+      }
+    }
+  }
+  if (m.auto) {
+    if (m.e && !m.eFa) {
+      m.eFa = sentences.find(x => x[1] === m.e)?.[2] || await translateFa(m.e);
+      if (m.eFa) m.machineTranslated = !sentences.some(x => x[1] === m.e);
+    }
+    if (!m.fa) issues.push('Persian meaning unavailable.');
+    if (!m.e) issues.push('No complete example found for this spelling.');
+    else if (!m.eFa) issues.push('Persian sentence translation unavailable.');
+  }
+  if (!m.ipaTried) issues.push('Pronunciation lookup failed.');
+  m.issue = issues.join(' ');
+  return m;
+}
+
+
+function acceptSpelling(button) {
+  const entry = wordRecord(button.dataset.word);
+  if (!entry?.suggestion) return;
+  const corrected = entry.suggestion;
+  if (wordRecord(corrected) || findCard(corrected)) {
+    toast('That spelling already exists. Review both entries before merging.');
+    return;
+  }
+  const card = findCard(entry.w);
+  if (card) {
+    card.w = corrected;
+    card.ipa = '';
+    card.ipaTried = false;
+  }
+  Object.assign(entry, { w: corrected, ipa: '', ipaTried: false, issue: '', suggestion: '', fa: '', auto: true });
+  repairVocabulary(db);
+  save();
+  searchLibrary(pageOffset);
+  queueWord(corrected);
+}
 
 function renderLookupReport() {
   const report = $('lookup-report');
   if (!report) return;
-  report.innerHTML = definitionFailures.size ? `
+  const failures = myWords().filter(m => m.issue);
+  report.innerHTML = failures.length ? `
     <section class="panel lookup-errors">
-      <h3>Missing English definitions (${definitionFailures.size})</h3>
-      <ul>${Array.from(definitionFailures, ([word, reason]) =>
-        `<li><strong dir="auto">${esc(word)}</strong> — ${esc(reason)}</li>`).join('')}</ul>
+      <h3>Incomplete words (${failures.length})</h3>
+      <ul>${failures.map(({w: word, issue: reason, suggestion}) =>
+        `<li><strong dir="auto">${esc(word)}</strong> — ${esc(reason)} ${suggestion ? `<button type="button" class="btn btn-quiet btn-sm" data-word="${attr(word)}" onclick="acceptSpelling(this)" ${updatingWords ? 'disabled' : ''}>Use ${esc(suggestion)}</button>` : ''}</li>`).join('')}</ul>
       <button class="btn btn-primary" type="button" onclick="updateWords(true)" ${updatingWords ? 'disabled' : ''}>Retry failed words</button>
     </section>` : '';
 }
 
-// A word needs updating until it has a meaning and a pronunciation has been looked up once.
-const needsUpdate = m => !m.a || (!m.ipa && !m.ipaTried);
-async function updateWords(retry = false) {
+const needsUpdate = m => !m.a || (!m.ipa && !m.ipaTried) || (m.auto && (!m.e || !m.eFa || !m.fa));
+async function updateWords(retry = false, automatic = false) {
   if (updatingWords) return;
   updatingWords = true;
-  $('update').disabled = true;
-  $('update').textContent = 'Updating…';
+  if ($('update')) {
+    $('update').disabled = true;
+    $('update').textContent = 'Updating…';
+  }
+  if (!automatic) {
+    for (const m of myWords().filter(needsUpdate)) {
+      if (!retry || m.issue) pendingWords.add(normaliseTerm(m.w));
+    }
+  }
   renderLookupReport();
   try {
-    await runWordLookups(retry);
+    while (pendingWords.size) {
+      const key = pendingWords.values().next().value;
+      pendingWords.delete(key);
+      const entry = wordRecord(key);
+      if (!entry || !needsUpdate(entry)) continue;
+      const snapshot = { ...entry };
+      const result = await enrichWord({ ...snapshot });
+      const current = wordRecord(key);
+      if (!current || current.e !== snapshot.e || pendingWords.has(key)) continue;
+      for (const field of ['a','fa','e','eFa','ipa','ipaTried','source','machineTranslated','issue','suggestion']) {
+        if (current[field] === snapshot[field] && field in result) current[field] = result[field];
+      }
+      for (const c of db.cards.filter(c => normaliseTerm(c.w) === key)) {
+        c.a ||= current.a;
+        c.ipa ||= current.ipa;
+        c.ipaTried = current.ipaTried;
+        c.e ||= current.e;
+        if (c.e === current.e) {
+          c.eFa = current.eFa;
+          c.source = current.source;
+          c.machineTranslated = current.machineTranslated;
+        }
+      }
+      save();
+    }
+    if (!automatic && !retry) { await updateCardPronunciations(); save(); }
+    toast(myWords().some(m => m.issue) ? 'Some details are missing. See Library.' : 'Library updated');
   } finally {
     updatingWords = false;
     if ($('query')) searchLibrary(pageOffset);
     renderLookupReport();
     refreshCounts();
+    if (pendingWords.size) updateWords(false, true);
   }
 }
-
-async function runWordLookups(retry) {
-  const failures = new Map();
-  let filled = 0;
-  for (const m of myWords().filter(needsUpdate)) {
-    if (retry && (m.a || !definitionFailures.has(m.w))) continue;
-    const q = encodeURIComponent(m.w.trim().toLowerCase());
-    const [dict, tr, wiki] = await Promise.all([
-      m.a ? null : lookupJSON('https://api.dictionaryapi.dev/api/v2/entries/en/' + q),
-      retry || (m.a && m.fa) ? null : getJSON(`https://api.mymemory.translated.net/get?q=${q}&langpair=en|fa`),
-      retry || m.ipa ? null : getJSON(`https://en.wiktionary.org/w/api.php?action=parse&page=${q}&prop=wikitext&format=json&formatversion=2&origin=*`)
-    ]);
-    const meanings = dict?.data?.[0]?.meanings;
-    const defs = Array.isArray(meanings) ? meanings.flatMap(x => x?.definitions || [])
-      .filter(d => typeof d?.definition === 'string' && d.definition.trim()) : [];
-    const local = knownExample(m.w) || sentences.find(x => containsTerm(x[1], m.w));
-    m.a = m.a || defs[0]?.definition || '';
-    m.fa = m.fa || (tr?.responseStatus == 200 ? tr.responseData.translatedText : '');
-    if (!m.e) {
-      m.e = local?.[1] || defs.find(d => d.example && containsTerm(d.example, m.w))?.example || '';
-      m.eFa = local?.[2] || '';
-    }
-    if (wiki) { m.ipa = ipaFromWikitext(wiki?.parse?.wikitext || ''); m.ipaTried = true; }
-    if (!m.a) failures.set(m.w, dict?.error || 'The dictionary returned no English definition.');
-    // Fill in review cards that were saved without a meaning
-    for (const c of db.cards) if (c.w.trim().toLowerCase() === m.w.trim().toLowerCase() && !c.a && m.a) { c.a = m.a; if (!c.e) { c.e = m.e; c.eFa = m.eFa; } filled++; }
-  }
-  if (!retry) await updateCardPronunciations();
-  definitionFailures = failures;
-  save();
-  if (!failures.size) toast(`Library updated${filled ? `, ${filled} card${filled === 1 ? '' : 's'} filled in` : ''}`);
+function resumeWords() {
+  for (const m of myWords()) if (m.auto && needsUpdate(m)) pendingWords.add(normaliseTerm(m.w));
+  if (pendingWords.size) updateWords(false, true);
 }
+window.addEventListener('online', resumeWords);
 
 async function updateCardPronunciations() {
   for (const c of activeCards()) {
@@ -457,6 +606,10 @@ addEventListener('hashchange', () => setTimeout(updateScrollNav, 0));
 
 /* ---------- Pronunciation audio: a British recording where Wiktionary has one, otherwise British text-to-speech ---------- */
 const TTS = 'speechSynthesis' in window;
+function spellButton(text) {
+  if (!TTS || !/^[a-z’' -]+$/i.test(text)) return '';
+  return `<button type="button" class="btn btn-quiet btn-sm" data-w="${attr(text)}" onclick="speak(this.dataset.w.toUpperCase().split('').join(', '), this)" aria-label="Spell ${attr(text)} aloud">Spell</button>`;
+}
 function speakButton(text) {
   const key = String(text || '').trim().toLowerCase();
   if (!key || (!TTS && !AUDIO[key])) return '';
@@ -469,7 +622,7 @@ function britishVoice() {
     || voices.find(v => /^en-GB/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang)) || null;
 }
 function speak(text, button) {
-  speechSynthesis.cancel();
+  if (TTS) speechSynthesis.cancel();
   if (audio) { audio.pause(); audio = null; }
   document.querySelectorAll('.speak.on').forEach(b => b.classList.remove('on'));
   const on = () => button.classList.add('on'), off = () => button.classList.remove('on');
@@ -484,11 +637,11 @@ function speak(text, button) {
 }
 let currentUtterance = null; // iOS Safari stops speech if the utterance is not referenced elsewhere
 function tts(text, on, off) {
-  if (!TTS) return;
+  if (!TTS) { toast('Speech is unavailable on this device.'); return; }
   const u = new SpeechSynthesisUtterance(text), voice = britishVoice();
   if (voice) u.voice = voice;
   u.lang = 'en-GB'; u.rate = 0.95;
-  u.onstart = on; u.onend = off; u.onerror = off;
+  u.onstart = on; u.onend = off; u.onerror = e => { off(); if (!['interrupted','canceled'].includes(e.error)) toast('Voice unavailable. Check your English voice settings.'); };
   currentUtterance = u;
   speechSynthesis.speak(u);
 }

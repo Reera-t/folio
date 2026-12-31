@@ -66,7 +66,7 @@
 <script src="examples.js?v=bilingual1"></script>
 <script src="pron.js"></script>
 <script src="extras.js"></script>
-<script src="library.js?v=bilingual1"></script>
+<script src="library.js?v=auto1"></script>
 <script src="sync.js?v=bilingual1"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -241,9 +241,10 @@ function add(i = -1) {
     <fieldset><legend>Card type</legend>
       <div class="segmented">${['Word', 'Expression', 'Grammar', 'Sentence'].map(q => `<label><input type="radio" name="q" value="${q}" ${(c.q || 'Word') === q ? 'checked' : ''}>${q}</label>`).join('')}</div>
     </fieldset>
-    <label class="field"><span>Word or prompt</span><input class="input" name="w" required></label>
-    <label class="field"><span>Meaning or answer <small>(optional: leave it empty and the Library’s Update button fetches it later)</small></span><textarea name="a"></textarea></label>
+    <label class="field"><span>Word or prompt</span><input class="input" name="w" lang="en" spellcheck="true" autocapitalize="none" required></label>
+    <label class="field"><span>Meaning or answer <small>(optional for words and expressions)</small></span><textarea name="a"></textarea></label>
     <label class="field"><span>Your example sentence <small>(optional)</small></span><input class="input" name="e"></label>
+    <p class="muted">Words and expressions are looked up automatically. MyMemory translates missing Persian text, including examples you enter.</p>
     ${exampleHTML(c.w, true)}
     <div class="actions"><button class="btn btn-primary">Save card</button>${isNew ? '' : `<button type="button" class="btn btn-danger" id="del">Delete</button>`}</div>
   </form>`);
@@ -252,15 +253,26 @@ function add(i = -1) {
   f.onsubmit = e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f));
-    if (isNew) db.cards.push({ ...data, b: 1, d: date() }); else Object.assign(c, data);
-    // A word saved without a meaning joins the Library’s update queue, so its meaning is fetched later.
-    if (!data.a.trim()) {
-      const w = data.w.trim().toLowerCase();
-      if (!(db.words ??= []).some(m => m.w.toLowerCase() === w)) db.words.push({ w: data.w.trim(), a: '', e: '', fa: '' });
+    data.w = data.w.trim();
+    if (!data.w) return;
+    if (!isNew && normaliseTerm(c.w) !== normaliseTerm(data.w)) {
+      const old = wordRecord(c.w);
+      if (old?.issue && !old.a && !old.e) db.words.splice(db.words.indexOf(old), 1);
+      if (old && old.e === data.e) data.e = '';
+      if (old && old.a === data.a) data.a = '';
+      c.ipa = '';
+      c.ipaTried = false;
     }
+    if (!isNew && c.e !== data.e) Object.assign(c, { eFa: '', source: null, machineTranslated: false });
+    if (isNew) db.cards.push({ ...data, b: 1, d: date() }); else Object.assign(c, data);
+    const saved = isNew ? db.cards.at(-1) : c;
+    const entry = registerWord(saved);
     repairVocabulary(db);
     finish();
-    toast(data.a.trim() ? (isNew ? 'Card added' : 'Card saved') : 'Card saved. Open Library and press Update to fetch its meaning.');
+    if (entry && needsUpdate(entry)) {
+      toast('Saved. Looking up word details…');
+      queueWord(entry.w);
+    } else toast(isNew ? 'Card added' : 'Card saved');
   };
   if (!isNew) {
     const del = $('del');
@@ -468,6 +480,7 @@ if (repairVocabulary(db)) {
 const initial = tabs.indexOf(location.hash.slice(1));
 show(initial >= 0 ? initial : 0, false);
 initSync();
+resumeWords();
 let shownDay = date();
 setInterval(() => { if (!$('modal').open && date() !== shownDay) { shownDay = date(); show(); } }, 60000);
 </script>

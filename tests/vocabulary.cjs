@@ -1,0 +1,86 @@
+// Run with node tests/vocabulary.cjs. Use --live for external requests with sample words.
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const read = name => fs.readFileSync(name, 'utf8');
+const library = read('library.js');
+const html = read('index.html');
+const live = process.argv.includes('--live');
+let offline = false;
+
+async function mock(url) {
+
+  if (offline) throw new TypeError('offline');
+  let data = {}, status = 200;
+  if (url.includes('dictionaryapi')) {
+    const word = decodeURIComponent(url.split('/').pop());
+    if (word === 'resiliant') status = 404;
+    else data = [{word, meanings:[{definitions:[{definition:'Test definition', example:'We need a resilient system.'}]}]}];
+  } else if (url.includes('datamuse')) data = [{word:'resilient'}];
+  else if (url.includes('mymemory')) data = {responseStatus:200,responseData:{translatedText:'نمونهٔ فارسی'}};
+  else if (url.includes('tatoeba') && url.includes('lampstand')) {
+    const base = {license:'CC BY 2.0 FR', owner:'Test'};
+    data = {data:[{...base,id:1,text:'The lampstand was made of wood.',translations:[
+      {...base,id:2,is_direct:true,lang:'pes',text:'پایهٔ چراغ از چوب ساخته شده بود.'}
+    ]}]};
+  }
+  return {status,ok:status===200,json:async()=>data};
+}
+const context = vm.createContext({
+  fetch:live ? fetch : mock, console, assert, live, AbortSignal, setTimeout, clearTimeout,
+  setOffline:value=>{offline=value}, window:{addEventListener(){},speechSynthesis:{}},
+  speechSynthesis:{getVoices:()=>[],cancel(){},speak(u){this.last=u}},
+  SpeechSynthesisUtterance:class {constructor(text){this.text=text}},
+  svg:String, $:()=>null,
+  document:{querySelector:()=>null,querySelectorAll:()=>[]}, esc:String, save(){}, toast(){}, seed:[], db:{cards:[],words:[]}
+});
+const scripts = ['lessons.js','examples.js','extras.js','pron.js'].map(read).join('\n') +
+  '\n' + library.slice(0,library.indexOf('/* ---------- Highlight')) +
+  '\n' + library.slice(library.indexOf('async function lookupJSON'),library.indexOf('/* ---------- Back to top')) +
+  '\n' + library.slice(library.indexOf('const TTS ='),library.indexOf('/* ---------- Lesson reader'));
+new vm.Script(html.split('<script>').pop().split('</script>')[0]);
+vm.runInContext(scripts,context);
+vm.runInContext(`(async()=>{
+  assert(spellButton('lighthouse').includes('Spell lighthouse aloud'));
+  speak('lighthouse', {});
+  assert.equal(speechSynthesis.last.lang,'en-GB');
+  assert.equal(speechSynthesis.last.text,'lighthouse');
+  assert.equal(exampleHTML(undefined), '');
+  assert(!containsTerm('I simply forgot.', 'imply'));
+  assert(containsTerm('What does that imply?', 'imply'));
+  assert(vocab.every(v=>v.ex?.[1] && persianText(v.ex[2])));
+  const make = w=>({q:'Word',w,a:'',e:'',auto:true,fa:''});
+  if (live) {
+    for (const w of ['resilient','lighthouse','ntentionally']) {
+      const m=await enrichWord(make(w));
+      console.log(w, m.a, m.e, m.eFa, m.ipa, m.issue);
+      if(w==='ntentionally') assert.equal(m.suggestion,'intentionally');
+      else assert(m.a && containsTerm(m.e,w) && persianText(m.eFa));
+    }
+    return;
+  }
+  const card = make('resilient');
+  db.cards.push(card);
+  registerWord(card);
+  queueWord(card.w);
+  queueWord(registerWord(make('lampstand')).w);
+  while(updatingWords) await new Promise(resolve=>setTimeout(resolve,5));
+  assert(card.a && card.e && card.eFa);
+  assert.equal(card.e,'We need a resilient system.');
+  assert(cardExample(card).includes('lang="fa"'));
+  assert.equal(wordRecord('lampstand').source.length,2);
+  const typo=await enrichWord(make('resiliant'));
+  assert.equal(typo.suggestion,'resilient');
+  assert(typo.issue && !typo.e);
+  const mine={...make('blossom'),a:'my meaning',e:'The trees blossom in spring.'};
+  registerWord(mine);
+  setOffline(true);
+  await updateWords();
+  assert(wordRecord('blossom').issue);
+  setOffline(false);
+  await updateWords(true);
+  assert.equal(wordRecord('blossom').a,'my meaning');
+  assert.equal(wordRecord('blossom').e,mine.e);
+  assert(wordRecord('blossom').eFa && !wordRecord('blossom').issue);
+  console.log('Vocabulary checks passed');
+})()`,context).catch(e=>{console.error(e);process.exitCode=1});
