@@ -1,7 +1,7 @@
 const PAGE = 30;
 let pageOffset = 0;
 
-const sentences = [...examples.values()];
+const sentences = [...examples.values(), ...Array.from(studyExamples.values(), pair => ['New', ...pair])];
 const sentencesFor = (re, n = 2) => sentences.filter(x => re.test(x[1])).slice(0, n);
 const ROOTS = /^(persist|genuine|persever|despond|consider|consisten|percept|flatter|confront|underpin|vulnerab|authentic|obsess|compassion|betray|tender|absor|dedicat|tremendous|ruthless|stigma|destigma|seamless|progress|intrigu|improvis|fascinat|compromise|sweet-talk|thought)/;
 function wordKey(w) {
@@ -56,7 +56,15 @@ const findCard = w => activeCards().find(c => c.w.trim().toLowerCase() === w.tri
 
 function levelBadge(level) { return `<span class="badge ${level}">${level}</span>`; }
 const normaliseTerm = (text = '') => text.trim().toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ');
-const reviewed = new Map([...studyExamples].map(([word, pair]) => [normaliseTerm(word), ['New', ...pair]]));
+// Estimated levels for the senses used in the personal study examples.
+const studyLevels = new Map([
+  ['B1', 'eventually gradually'],
+  ['B2', 'rural argue dispute accusation gather appealing deliberately lease imply indicate reluctant recognise debate merely intentionally consistent'],
+  ['C1', 'vouch deliberate feasible oblivious novice jeopardise affirm grounds advocate conform'],
+  ['C2', 'attest vindicate corroborate controvert appraiser attestation']
+].flatMap(([level, words]) => words.split(' ').map(w => [w, level])));
+studyLevels.set('to weigh well in the mind', 'C1');
+const reviewed = new Map([...studyExamples].map(([word, pair]) => [normaliseTerm(word), [studyLevels.get(word) || 'New', ...pair]]));
 const byTerm = new Map([...examples].map(([word, item]) => [normaliseTerm(word), item]));
 function containsTerm(sentence, word) {
   const term = normaliseTerm(word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -66,6 +74,16 @@ function knownExample(word) {
   const key = normaliseTerm(word);
   return reviewed.get(key) || byTerm.get(key) || vocab.find(v => v.w === word)?.ex;
 }
+// Add these after grouping so an existing phrase never disappears under a new headword.
+for (const [w, fa, level, ipa] of sentenceVocabulary) {
+  const source = sentences.find(x => containsTerm(x[1], w));
+  if (!source || vocab.some(v => normaliseTerm(v.w) === w)) continue;
+  const ex = [level, source[1], source[2]];
+  PRON[w] = '/' + ipa + '/';
+  byTerm.set(w, ex);
+  vocab.push({ w, fa, ex, also: [], phrases: [] });
+}
+
 function cardExample(c, showLevel = false) {
   const item = knownExample(c.w);
   if (!c.e || c.e === item?.[1]) return exampleHTML(c.w, showLevel, item);
@@ -133,6 +151,25 @@ const exampleSenses = new Map([
 function repairVocabulary(data) {
   let changed = false;
   const originals = new Map();
+  for (const row of [...(data.words || []), ...data.cards]) {
+    const key = normaliseTerm(row.w);
+    if (key === 'merely' && row.a === 'Wholly, entirely.') {
+      row.a = 'Only or simply, without anything more.';
+      changed = true;
+    }
+    if (key === 'conform' && row.a?.startsWith('(of persons, often followed by to)')) {
+      row.a = 'To follow a rule or meet a standard.';
+      changed = true;
+    }
+    if (key === 'keep someone going' && row.a === 'به کسی انگیزه ادامه دادن دادن') {
+      row.a = 'به کسی انگیزهٔ ادامه دادن بخشیدن';
+      changed = true;
+    }
+    if (PRON[key] && !row.ipa && !key.includes(' ')) {
+      row.ipa = PRON[key];
+      changed = true;
+    }
+  }
   for (const rows of [data.words || [], data.cards]) {
     for (const row of rows) {
       if (normaliseTerm(row.w) === 'ntentionally') {
@@ -186,6 +223,7 @@ const myWords = () => db.words ??= [];
 function ipaFor(w) {
   const k = String(w || '').trim().toLowerCase();
   if (!k) return '';
+  if (PRON[k]) return PRON[k];
   const mine = myWords().find(m => m.w.trim().toLowerCase() === k);
   if (mine && mine.ipa) return mine.ipa;
   const card = db.cards.find(c => c.w.trim().toLowerCase() === k);
@@ -199,8 +237,11 @@ function ipaFromWikitext(wt) {
   const pick = lines.find(l => /a=[^}|]*(RP|UK|Britain|England)/i.test(l)) || lines[0]; if (!pick) return '';
   return pick.replace(/^.*?\{\{IPA\|en\|/, '').replace(/\}\}.*$/, '').split('|').map(s => s.trim()).find(s => /^[\/\[]/.test(s)) || '';
 }
-const allVocab = () => [...myWords().map(m => ({ w: m.w, fa: m.fa, note: m.a, ex: m.e ? ['New', m.e, m.eFa, m.source, m.machineTranslated] : knownExample(m.w), also: [], phrases: [], mine: true })), ...vocab];
-const scopes = [['Vocabulary', () => allVocab().length], ['Grammar', () => grammar.length], ['Lessons', () => exchanges.length], ['Cards', () => activeCards().length]];
+function allVocab() {
+  const personal = new Set(myWords().map(m => normaliseTerm(m.w)));
+  return [...myWords().map(m => ({ w: m.w, fa: m.fa, note: m.a, ex: m.e ? [studyLevels.get(normaliseTerm(m.w)) || byTerm.get(normaliseTerm(m.w))?.[0] || 'New', m.e, m.eFa, m.source, m.machineTranslated] : knownExample(m.w), also: [], phrases: [], mine: true })), ...vocab.filter(v => !personal.has(normaliseTerm(v.w)))];
+}
+const scopes = [['Vocabulary', () => allVocab().length], ['Grammar', () => grammar.length], ['Lessons', () => exchanges.length], ['Cards', () => activeCards().length], ['Sentence words', () => sentenceIndex().length]];
 
 function library() {
   const scope = pendingScope ?? 0;
@@ -211,7 +252,7 @@ function library() {
   <div class="search">${icon('search')}<input id="query" class="input" type="search" aria-label="Search the library" placeholder="Search English or فارسی" autocomplete="off" oninput="searchLibrary()"></div>
   <div class="filters">
     <div class="segmented" role="radiogroup" aria-label="Category">${scopes.map(([name, count], i) => `<label><input type="radio" name="scope" value="${i}" ${i === scope ? 'checked' : ''} onchange="searchLibrary()">${name} <span class="n" data-n="${i}">${nf.format(count())}</span></label>`).join('')}</div>
-    <select id="filterLevel" aria-label="Level" onchange="searchLibrary()"><option value="">All levels</option><option>B2</option><option>C1</option><option>C2</option></select>
+    <select id="filterLevel" aria-label="Level" onchange="searchLibrary()"><option value="">All levels</option><option>B1</option><option>B2</option><option>C1</option><option>C2</option></select>
     <span class="count" id="count" aria-live="polite"></span>
   </div>
   <div id="results" class="results"></div>`;
@@ -227,14 +268,15 @@ function searchLibrary(offset = 0) {
   const term = $('query').value.trim().toLowerCase(), scope = +document.querySelector('input[name="scope"]:checked').value;
   const level = $('filterLevel').value;
   pageOffset = offset;
-  $('filterLevel').hidden = scope === 1 || scope === 2;
+  $('filterLevel').hidden = scope === 1 || scope === 2 || scope === 4;
   const match = (...p) => p.join(' ').toLowerCase().includes(term);
   const ok = lv => !level || lv === level;
   const list = [
     () => allVocab().filter(v => ok(v.ex?.[0]) && match(v.w, v.fa, v.note, ...v.also, ...v.phrases.flat(), ...(v.ex || []))).map(v => () => vocabEntry(v)),
-    () => grammar.filter(g => match(g[0], g[1], g[2])).map(g => () => grammarEntry(g)),
+    () => grammar.filter(g => match(g[0], g[1], g[2], ...grammarSamples(g[3]).flat())).map(g => () => grammarEntry(g)),
     () => exchanges.filter(([q, a]) => match(q, a)).map(x => () => lessonEntry(x)),
-    () => activeCards().filter(c => ok(examples.get(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c))
+    () => activeCards().filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c)),
+    () => sentenceIndex().filter(x => x.w.includes(normaliseTerm(term))).map(x => () => sentenceEntry(x))
   ][scope]();
   if (offset && offset >= list.length) return searchLibrary(offset - PAGE);
   const pending = myWords().filter(needsUpdate).length + activeCards().filter(c => !c.w.includes(' ') && !c.ipa && !c.ipaTried && !PRON[c.w.trim().toLowerCase()]).length;
@@ -302,8 +344,62 @@ function vocabEntry(v) {
   </article>`;
 }
 
+function sentencePairs() {
+  const rows = new Map(sentences.map(x => [x[1], x]));
+  for (const m of [...myWords(), ...activeCards()]) {
+    if (m.e && m.eFa && !rows.has(m.e)) rows.set(m.e, ['New', m.e, m.eFa, m.source, m.machineTranslated]);
+  }
+  return rows;
+}
+
+let cachedIndex;
+function sentenceIndex() {
+  const signature = JSON.stringify([...myWords(), ...activeCards()].map(m => [m.e, m.eFa, m.source, m.machineTranslated]));
+  if (signature === cachedIndex?.signature) return cachedIndex.rows;
+  const index = new Map();
+  for (const sample of sentencePairs().values()) {
+    const words = normaliseTerm(sample[1]).match(/[\p{Script=Latin}]+(?:['-][\p{Script=Latin}]+)*/gu) || [];
+    for (const w of new Set(words)) {
+      if (!index.has(w)) index.set(w, { w, samples: [] });
+      index.get(w).samples.push(sample);
+    }
+  }
+  const rows = [...index.values()].sort((a, b) => a.w.localeCompare(b.w, 'en'));
+  cachedIndex = { signature, rows };
+  return rows;
+}
+
+function sentenceEntry({w, samples}) {
+  const entry = wordRecord(w) || vocab.find(v => normaliseTerm(v.w) === w);
+  const ipa = ipaFor(w);
+  return `<article class="entry">
+    <div class="entry-head"><span class="word">${esc(w)}</span>${ipa ? `<span class="ipa">${esc(ipa)}</span>` : ''}${speakButton(w)}${spellButton(w)}</div>
+    ${entry ? toggleButton(entry.w, entry.fa || entry.a || '', 'Word', entry.e || entry.ex?.[1]) :
+      `<button class="btn btn-quiet btn-sm" type="button" data-word="${attr(w)}" onclick="saveSentenceWord(this)">Add to vocabulary</button>`}
+    ${entry?.fa ? `<span class="fa" lang="fa" dir="rtl">${esc(entry.fa)}</span>` : ''}
+    ${exampleHTML(w, false, samples[0])}
+    ${samples.length > 1 ? `<details><summary>${samples.length - 1} more examples</summary>${samples.slice(1).map(x => exampleHTML(w, false, x)).join('')}</details>` : ''}
+  </article>`;
+}
+
+function saveSentenceWord(button) {
+  const word = button.dataset.word;
+  const sample = sentenceIndex().find(x => x.w === word)?.samples[0];
+  if (!sample || wordRecord(word)) return;
+  const [, e, eFa, source, machineTranslated] = sample;
+  myWords().unshift({ w: word, a: '', fa: '', e, eFa, source, machineTranslated, auto: true });
+  save();
+  refreshCounts();
+  searchLibrary(pageOffset);
+  queueWord(word);
+}
+
+function grammarSamples(re) {
+  return [...sentencePairs().values()].filter(x => re.test(x[1])).slice(0, 2);
+}
+
 function grammarEntry([name, fa, note, re]) {
-  const found = sentencesFor(re);
+  const found = grammarSamples(re);
   return `<article class="entry">
     <div class="entry-head"><span class="word">${esc(name)}</span></div>
     ${toggleButton(name, note, 'Grammar', found[0]?.[1])}
@@ -571,7 +667,15 @@ async function updateWords(retry = false, automatic = false) {
   }
 }
 function resumeWords() {
-  for (const m of myWords()) if (m.auto && needsUpdate(m)) pendingWords.add(normaliseTerm(m.w));
+  for (const m of myWords()) {
+    if (!needsUpdate(m) && m.e && m.eFa && m.fa) continue;
+    if (!m.auto && m.e && !m.eFa) {
+      const existing = sentences.find(x => x[1] === m.e);
+      if (existing) m.eFa = existing[2];
+    }
+    m.auto = true;
+    pendingWords.add(normaliseTerm(m.w));
+  }
   if (pendingWords.size) updateWords(false, true);
 }
 window.addEventListener('online', resumeWords);
@@ -607,8 +711,8 @@ addEventListener('hashchange', () => setTimeout(updateScrollNav, 0));
 /* ---------- Pronunciation audio: a British recording where Wiktionary has one, otherwise British text-to-speech ---------- */
 const TTS = 'speechSynthesis' in window;
 function spellButton(text) {
-  if (!TTS || !/^[a-z’' -]+$/i.test(text)) return '';
-  return `<button type="button" class="btn btn-quiet btn-sm" data-w="${attr(text)}" onclick="speak(this.dataset.w.toUpperCase().split('').join(', '), this)" aria-label="Spell ${attr(text)} aloud">Spell</button>`;
+  if (!TTS || !/[a-z]/i.test(text)) return '';
+  return `<button type="button" class="btn btn-quiet btn-sm" data-w="${attr(text)}" onclick="speak(this.dataset.w.toUpperCase().replace(/[^A-Z ]/g, '').split('').join(', '), this)" aria-label="Spell ${attr(text)} aloud">Spell</button>`;
 }
 function speakButton(text) {
   const key = String(text || '').trim().toLowerCase();

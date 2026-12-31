@@ -50,6 +50,26 @@ vm.runInContext(`(async()=>{
   assert(containsTerm('What does that imply?', 'imply'));
   assert(vocab.every(v=>v.ex?.[1] && persianText(v.ex[2])));
   const make = w=>({q:'Word',w,a:'',e:'',auto:true,fa:''});
+  for (const v of vocab) {
+    assert(v.w && persianText(v.fa) && v.ex[1] && persianText(v.ex[2]), v.w);
+    if (!v.w.includes(' ')) assert(/^(?:[/][^/<>]+[/]|\\[.+\\])$/.test(ipaFor(v.w)), v.w);
+  }
+  assert.equal(new Set(vocab.map(v => normaliseTerm(v.w))).size, vocab.length);
+  for (const [word] of sentenceVocabulary) {
+    assert(containsTerm(knownExample(word)[1], word), word);
+  }
+  for (const [name, , , pattern] of grammar) {
+    const found = grammarSamples(pattern);
+    assert(found.length && found.every(x => persianText(x[2])), name);
+  }
+  const index = sentenceIndex();
+  assert(index.length > 3000);
+  assert(index.find(x=>x.w==='imply').samples.every(x=>containsTerm(x[1],'imply')));
+  const legacy = {words:[{w:'merely',a:'Wholly, entirely.'}],cards:[]};
+  assert(repairVocabulary(legacy));
+  assert(legacy.words[0].a.startsWith('Only'));
+  assert(!repairVocabulary(legacy));
+  console.log(vocab.length, 'headwords,', grammar.length, 'grammar patterns,', index.length, 'sentence words');
   if (live) {
     for (const w of ['resilient','lighthouse','ntentionally']) {
       const m=await enrichWord(make(w));
