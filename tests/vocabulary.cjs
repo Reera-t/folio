@@ -62,6 +62,15 @@ vm.runInContext(`(async()=>{
     const found = grammarSamples(pattern);
     assert(found.length && found.every(x => persianText(x[2])), name);
   }
+  for (const lesson of advancedGrammar) {
+    const rendered = grammarEntry(lesson);
+    assert(rendered.includes('Band 9 practice'));
+    assert.equal(grammarSamples(lesson[3]).length, 2);
+    for (const [, en, fa] of lesson[3]) {
+      assert(rendered.includes(en) && rendered.includes(fa));
+      assert(!/involves? to /i.test(en));
+    }
+  }
   const index = sentenceIndex();
   assert(index.length > 3000);
   assert(index.find(x=>x.w==='imply').samples.every(x=>containsTerm(x[1],'imply')));

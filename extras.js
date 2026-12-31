@@ -75,3 +75,56 @@ grammar.push(
   ['May / might + base verb','ممکن است …','Use the base form after may or might to express possibility.',/\b(?:may|might) [a-z]+\b/i],
   ['Indirect question with whether','پرسش غیرمستقیم با whether','Use statement word order after whether in an embedded yes-or-no question.',/\b(?:know|decide|determine|asked|wonder|debate|question) whether\b/i]
 );
+
+// IELTS Band 9 practice. Each lesson keeps its own examples in teaching order.
+const advancedGrammar = [
+  ['Involve / involves + -ing', 'مستلزم انجام کاری بودن',
+    'Use a noun or an -ing form after involve. Write “involves analysing”, never “involves to analyse”. With require, you can name the person who must act and use a to-infinitive.',
+    [
+      ['C1', 'The research involves analysing interviews with local residents.', 'این پژوهش مستلزم تحلیل مصاحبه‌ها با ساکنان محلی است.'],
+      ['C1', 'The research requires us to analyse interviews with local residents.', 'این پژوهش ما را ملزم می‌کند که مصاحبه‌ها با ساکنان محلی را تحلیل کنیم.']
+    ]],
+  ['Only when + clause + inversion', 'فقط زمانی که …',
+    'When “only when” opens the sentence, keep normal word order in the time clause. Put the auxiliary before the subject in the main clause. After did, use the base verb.',
+    [
+      ['C1', 'Only when the last bus was cancelled did I realise how much I relied on it.', 'فقط وقتی آخرین سرویس اتوبوس لغو شد، فهمیدم چقدر به آن وابسته بودم.'],
+      ['C1', 'Only when rents fall will more families be able to live near their workplaces.', 'فقط وقتی اجاره‌بها کاهش یابد، خانواده‌های بیشتری خواهند توانست نزدیک محل کارشان زندگی کنند.']
+    ]],
+  ['Had + subject + past participle', 'اگر در گذشته چنین شده بود …',
+    'In formal writing, “Had the council acted” means “If the council had acted”. Use would, could or might + have + past participle for an imagined past result.',
+    [
+      ['C1', 'Had the council acted sooner, it could have saved the local library.', 'اگر شورای شهر زودتر اقدام کرده بود، می‌توانست کتابخانهٔ محلی را نجات دهد.'],
+      ['C1', 'Had I known how long the journey would take, I would have left earlier.', 'اگر می‌دانستم سفر چقدر طول می‌کشد، زودتر راه می‌افتادم.']
+    ]],
+  ['Mixed conditional · past cause, present result', 'شرطی ترکیبی با علت در گذشته و نتیجه در زمان حال',
+    'Use if + past perfect for an unreal past event and would + base verb for its imagined effect now. A time marker such as today makes the contrast clear.',
+    [
+      ['C1', 'If the city had preserved its tram network, fewer commuters would need cars today.', 'اگر شهر شبکهٔ تراموای خود را حفظ کرده بود، امروز افراد کمتری برای رفت‌وآمد به خودرو نیاز داشتند.'],
+      ['C1', 'If I had turned down that internship, I would still be unsure about my career plans.', 'اگر آن پیشنهاد کارآموزی را رد کرده بودم، هنوز دربارهٔ برنامه‌های شغلی‌ام تردید داشتم.']
+    ]],
+  ['Having + past participle', 'پس از انجام کاری …',
+    'Use a perfect participle clause for an earlier action. The subject of the main clause must also be the person or thing that completed that action.',
+    [
+      ['C1', 'Having compared the two surveys, the researchers revised their estimates.', 'پژوهشگران پس از مقایسهٔ دو نظرسنجی، برآوردهایشان را بازنگری کردند.'],
+      ['C1', 'Having lived in both cities, I can see why students prefer the smaller one.', 'چون در هر دو شهر زندگی کرده‌ام، می‌فهمم چرا دانشجویان شهر کوچک‌تر را ترجیح می‌دهند.']
+    ]],
+  ['A whole clause + comma + which', 'اشاره به کل جملهٔ قبل با «که»',
+    'Use a comma followed by which to comment on the whole preceding idea. Check that the reader can tell what which refers to.',
+    [
+      ['C1', 'The price of electricity doubled, which forced several workshops to close.', 'قیمت برق دو برابر شد و همین امر چند کارگاه را مجبور به تعطیلی کرد.'],
+      ['C1', 'The interviews took place online, which meant that rural residents could participate.', 'مصاحبه‌ها آنلاین برگزار شد و در نتیجه ساکنان مناطق روستایی توانستند شرکت کنند.']
+    ]],
+  ['The more …, the more / less …', 'هرچه …، بیشتر یا کمتر …',
+    'Use two comparative clauses to show how changes are linked. Keep statement word order in both clauses. You can also use shorter comparatives such as fewer or longer.',
+    [
+      ['B2', 'The more frequently buses run, the less time passengers spend waiting.', 'هرچه اتوبوس‌ها با فاصلهٔ زمانی کمتری حرکت کنند، مسافران زمان کمتری در انتظار می‌مانند.'],
+      ['C1', 'The longer the delay lasts, the fewer options we have.', 'هرچه تأخیر طولانی‌تر شود، گزینه‌های کمتری خواهیم داشت.']
+    ]],
+  ['Be thought to have + past participle', 'گمان می‌رود که در گذشته …',
+    'Use this reporting passive to describe an earlier event cautiously. Use “is thought to be” for a current state and “is thought to have been” for a past state.',
+    [
+      ['C1', 'The building is thought to have been a school before it became a hospital.', 'گمان می‌رود این ساختمان پیش از تبدیل شدن به بیمارستان، مدرسه بوده باشد.'],
+      ['C1', 'The new timetable is thought to have reduced overcrowding on morning trains.', 'گمان می‌رود برنامهٔ زمانی جدید ازدحام قطارهای صبحگاهی را کاهش داده باشد.']
+    ]]
+];
+grammar.push(...advancedGrammar);

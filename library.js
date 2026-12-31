@@ -1,7 +1,11 @@
 const PAGE = 30;
 let pageOffset = 0;
 
-const sentences = [...examples.values(), ...Array.from(studyExamples.values(), pair => ['New', ...pair])];
+const sentences = [
+  ...examples.values(),
+  ...Array.from(studyExamples.values(), pair => ['New', ...pair]),
+  ...advancedGrammar.flatMap(entry => entry[3])
+];
 const sentencesFor = (re, n = 2) => sentences.filter(x => re.test(x[1])).slice(0, n);
 const ROOTS = /^(persist|genuine|persever|despond|consider|consisten|percept|flatter|confront|underpin|vulnerab|authentic|obsess|compassion|betray|tender|absor|dedicat|tremendous|ruthless|stigma|destigma|seamless|progress|intrigu|improvis|fascinat|compromise|sweet-talk|thought)/;
 function wordKey(w) {
@@ -282,7 +286,7 @@ function searchLibrary(offset = 0) {
   const ok = lv => !level || lv === level;
   const list = [
     () => allVocab().filter(v => ok(v.ex?.[0]) && match(v.w, v.fa, v.note, ...v.also, ...v.phrases.flat(), ...(v.ex || []))).map(v => () => vocabEntry(v)),
-    () => grammar.filter(g => match(g[0], g[1], g[2], ...grammarSamples(g[3]).flat())).map(g => () => grammarEntry(g)),
+    () => grammar.filter(g => match(g[0], g[1], g[2], Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat())).map(g => () => grammarEntry(g)),
     () => exchanges.filter(([q, a]) => match(q, a)).map(x => () => lessonEntry(x)),
     () => activeCards().filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c)),
     () => sentenceIndex().filter(x => x.w.startsWith(query)).map(x => () => sentenceEntry(x))
@@ -403,14 +407,15 @@ function saveSentenceWord(button) {
   queueWord(word);
 }
 
-function grammarSamples(re) {
-  return [...sentencePairs().values()].filter(x => re.test(x[1])).slice(0, 2);
+function grammarSamples(source) {
+  if (Array.isArray(source)) return source;
+  return [...sentencePairs().values()].filter(x => source.test(x[1])).slice(0, 2);
 }
 
-function grammarEntry([name, fa, note, re]) {
-  const found = grammarSamples(re);
+function grammarEntry([name, fa, note, source]) {
+  const found = grammarSamples(source);
   return `<article class="entry">
-    <div class="entry-head"><span class="word">${esc(name)}</span></div>
+    <div class="entry-head"><span class="word">${esc(name)}</span>${Array.isArray(source) ? '<span class="chip">Band 9 practice</span>' : ''}</div>
     ${toggleButton(name, note, 'Grammar', found[0]?.[1])}
     <span class="fa" lang="fa" dir="rtl">${esc(fa)}</span><p class="answer">${esc(note)}</p>
     ${found.map(x => exampleHTML('', false, x)).join('')}
