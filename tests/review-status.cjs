@@ -21,6 +21,11 @@ vm.runInContext(['lessons.js','examples.js','extras.js','pron.js'].map(read).joi
   lib.slice(lib.indexOf('function spellButton'),lib.indexOf('let audio =')) +
   sync.slice(0,sync.indexOf('function updateSyncUI')),ctx);
 vm.runInContext(`
+  db.words=[{w:'rural'},{w:'Commute'}];
+  assert.equal(allVocab()[0].w,'Commute');
+  assert.equal(allVocab()[1].w,sentenceVocabulary[0][0]);
+  db.words.push({w:'New addition',addedAt:1800000000000});
+  assert.equal(allVocab()[0].w,'New addition');
   db.words=[{w:'Earlier',addedAt:1800000000000},{w:'Later',addedAt:1900000000000}];
   db.cards=[{q:'Word',w:'Earlier',b:2},{q:'Word',w:'Later',b:1}];
   assert(importPastReviews(db));

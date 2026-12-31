@@ -241,14 +241,17 @@ function ipaFromWikitext(wt) {
   const pick = lines.find(l => /a=[^}|]*(RP|UK|Britain|England)/i.test(l)) || lines[0]; if (!pick) return '';
   return pick.replace(/^.*?\{\{IPA\|en\|/, '').replace(/\}\}.*$/, '').split('|').map(s => s.trim()).find(s => /^[\/\[]/.test(s)) || '';
 }
-// Older personal words have no creation timestamp. Preserve their saved order
-// between the original library and the later sentence vocabulary release.
+// Before addedAt, the curated study examples covered the personal library
+// at the sentence release. Keep later personal additions ahead of that batch.
+// Stable sort preserves saved order within each undated group.
 const sentenceBatch = new Set(sentenceVocabulary.map(([w]) => normaliseTerm(w)));
 const newestFirst = (a, b) => (b.addedAt || 0) - (a.addedAt || 0);
 function vocabOrder(v) {
   if (v.addedAt) return v.addedAt;
+  const key = normaliseTerm(v.w);
+  if (v.mine && !reviewed.has(key) && !sentenceBatch.has(key)) return 4;
+  if (sentenceBatch.has(key)) return 3;
   if (v.mine) return 2;
-  if (sentenceBatch.has(normaliseTerm(v.w))) return 1798737746000;
   return 1;
 }
 function allVocab() {
