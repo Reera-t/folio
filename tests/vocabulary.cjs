@@ -31,7 +31,7 @@ const context = vm.createContext({
   setOffline:value=>{offline=value}, window:{addEventListener(){},speechSynthesis:{}},
   speechSynthesis:{getVoices:()=>[],cancel(){},speak(u){this.last=u}},
   SpeechSynthesisUtterance:class {constructor(text){this.text=text}},
-  svg:String, $:()=>null,
+  svg:String,icon:String, $:()=>null,
   document:{querySelector:()=>null,querySelectorAll:()=>[]}, esc:String, save(){}, toast(){}, seed:[], db:{cards:[],words:[]}
 });
 const scripts = ['lessons.js','examples.js','extras.js','pron.js'].map(read).join('\n') +
@@ -65,6 +65,16 @@ vm.runInContext(`(async()=>{
   const index = sentenceIndex();
   assert(index.length > 3000);
   assert(index.find(x=>x.w==='imply').samples.every(x=>containsTerm(x[1],'imply')));
+  const originalWords = db.words;
+  db.words = [...reviewed].slice(0, 33).map(([w, [,e,eFa]]) => ({w,e,eFa}));
+  for (const item of allVocab()) {
+    const rendered = vocabEntry(item);
+    assert(rendered.includes('lang="fa"') && rendered.includes('lang="en"'), item.w);
+    assert(rendered.includes('aria-label="Spell ') && rendered.includes('aria-label="Hear '), item.w);
+    if (!item.w.includes(' ')) assert(ipaFor(item.w), item.w);
+  }
+  console.log(allVocab().length, 'rendered entries passed');
+  db.words = originalWords;
   const legacy = {words:[{w:'merely',a:'Wholly, entirely.'}],cards:[]};
   assert(repairVocabulary(legacy));
   assert(legacy.words[0].a.startsWith('Only'));

@@ -269,14 +269,23 @@ function searchLibrary(offset = 0) {
   const level = $('filterLevel').value;
   pageOffset = offset;
   $('filterLevel').hidden = scope === 1 || scope === 2 || scope === 4;
-  const match = (...p) => p.join(' ').toLowerCase().includes(term);
+  // Match English prefixes at word boundaries, including in sample sentences.
+  const query = normaliseTerm(term);
+  const match = (...parts) => {
+    const text = normaliseTerm(parts.join(' '));
+    if (!/^[a-z]/.test(query)) return text.includes(query);
+    for (let i = text.indexOf(query); i >= 0; i = text.indexOf(query, i + 1)) {
+      if (!i || !/[a-z]/.test(text[i - 1])) return true;
+    }
+    return false;
+  };
   const ok = lv => !level || lv === level;
   const list = [
     () => allVocab().filter(v => ok(v.ex?.[0]) && match(v.w, v.fa, v.note, ...v.also, ...v.phrases.flat(), ...(v.ex || []))).map(v => () => vocabEntry(v)),
     () => grammar.filter(g => match(g[0], g[1], g[2], ...grammarSamples(g[3]).flat())).map(g => () => grammarEntry(g)),
     () => exchanges.filter(([q, a]) => match(q, a)).map(x => () => lessonEntry(x)),
     () => activeCards().filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c)),
-    () => sentenceIndex().filter(x => x.w.includes(normaliseTerm(term))).map(x => () => sentenceEntry(x))
+    () => sentenceIndex().filter(x => x.w.startsWith(query)).map(x => () => sentenceEntry(x))
   ][scope]();
   if (offset && offset >= list.length) return searchLibrary(offset - PAGE);
   const pending = myWords().filter(needsUpdate).length + activeCards().filter(c => !c.w.includes(' ') && !c.ipa && !c.ipaTried && !PRON[c.w.trim().toLowerCase()]).length;
