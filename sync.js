@@ -33,7 +33,8 @@ const deviceId = () => {
   return id;
 };
 const saveSyncStore = () => localStorage.setItem(SYNC.stateKey, JSON.stringify(syncStore));
-const syncWordKey = w => String(w || '').trim().toLowerCase();
+const syncWordKey = w => String(w || '').trim().toLowerCase()
+  .replace(/^something do little to something$/, 'something does little to + verb');
 const cardSyncKey = card => syncWordKey(card.syncName || card.w);
 const withoutTime = x => { const { u, ...rest } = x || {}; return JSON.stringify(rest); };
 

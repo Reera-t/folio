@@ -317,6 +317,7 @@ byTerm.set('distinct', ['B2', 'Her voice was distinct despite the heavy traffic.
   'با وجود سروصدای ترافیک سنگین، صدایش به‌وضوح شنیده می‌شد.']);
 Object.assign(PRON, { commute: '/kəˈmjuːt/', although: '/ɔːlˈðəʊ/', distinct: '/dɪˈstɪŋkt/' });
 
+PRON['yield benefits'] = '/jiːld ˈbenɪfɪts/';
 const lessonKeys = new Set(['expose to']);
 for (const [key, sound, meaning, fa, en, translation] of expressionLessons) {
   lessonKeys.add(key);
@@ -388,10 +389,40 @@ function repairVocabulary(data) {
       changed = true;
     }
   }
-  const automatic = new Map((data.words || []).filter(w=>w.unverifiedMeaning && !w.edited).map(w=>[normaliseTerm(w.w),w.e]));
+  const automatic = new Map((data.words || []).filter(w=>!w.edited && (w.unverifiedMeaning ||
+    (w.auto && w.ipaTried && !w.customAnswer && !w.customExampleFa && !w.customFa))).map(w=>[normaliseTerm(w.w),w.e]));
+  // A gloss-only edit also stored the old automatic example. Refresh untouched fields.
+  for (const [key,edit] of Object.entries(data.vocabEdits || {})) {
+    const lesson = singleCatalog.get(key);
+    if (!lesson || !edit.times || edit.times.e || edit.times.eFa || edit.times.a || edit.times.w || !edit.times.fa) continue;
+    const [,e,eFa] = lesson.ex;
+    for (const row of [edit,...data.cards.filter(c=>c.vocabId === key && c.edited && c.e === edit.e)]) {
+      if (sameSentence(e,row.pickedFrom) || (row.e===e && row.eFa===eFa && row.a===lesson.note)) continue;
+      Object.assign(row,{a:lesson.note,e,eFa,ipa:PRON[key]});
+      changed = true;
+    }
+  }
   for (const row of [...(data.words || []), ...data.cards]) {
     if (row.edited) continue;
-    const key = normaliseTerm(row.w);
+    let key = normaliseTerm(row.w);
+    if (key === 'something do little to something' && !row.e) {
+      row.w = 'Something does little to + verb';
+      if (row.vocabId === key) row.vocabId = normaliseTerm(row.w);
+      if (data.reviewStatus?.[key]) {
+        data.reviewStatus[normaliseTerm(row.w)] ??= data.reviewStatus[key];
+        delete data.reviewStatus[key];
+      }
+      key = normaliseTerm(row.w);
+      changed = true;
+    }
+    if (lessonKeys.has(key) && !row.e && !row.customAnswer && !row.customExampleFa) {
+      const [a,fa,ipa] = manualMeanings.get(key);
+      const [,e,eFa] = knownExample(key);
+      if (!sameSentence(e,row.pickedFrom) && (!row.a || row.a === row.fa)) {
+        Object.assign(row,{a,fa:row.customFa || key === 'holding something up' ? row.fa || fa : fa,ipa,e,eFa,issue:'',unverifiedMeaning:false});
+        changed = true;
+      }
+    }
     if (repairSingle(row, automatic.has(key) && row.e === automatic.get(key))) changed = true;
     const previous = previousExpressions.get(key);
     if (previous && (!row.q || ['Word','Expression'].includes(row.q))) {

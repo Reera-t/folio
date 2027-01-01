@@ -49,7 +49,7 @@ vm.runInContext(`(async()=>{
   assert(containsTerm('What does that imply?', 'imply'));
   assert(vocab.every(v=>v.ex?.[1] && persianText(v.ex[2])));
   const make = w=>({q:'Word',w,a:'',e:'',auto:true,fa:''});
-  assert.equal(singleCatalog.size,415);
+  assert.equal(singleCatalog.size,425);
   setOffline(true);
   for (const [key,lesson] of singleCatalog) {
     const row = await enrichWord(make(key));
