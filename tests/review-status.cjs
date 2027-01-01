@@ -16,7 +16,7 @@ const ctx = vm.createContext({
   window:{addEventListener(){}}
 });
 const lib=read('library.js'), sync=read('sync.js');
-vm.runInContext(['glossary.js','examples.js','extras.js','pron.js','writing.js'].map(read).join('\n') +
+vm.runInContext(['glossary.js','examples.js','extras.js','pron.js','writing.js','grammar-study.js'].map(read).join('\n') +
   lib.slice(0,lib.indexOf('/* ---------- Highlight')) +
   lib.slice(lib.indexOf('async function lookupJSON'),lib.indexOf('/* ---------- Back to top')) +
   lib.slice(lib.indexOf('function speakButton'),lib.indexOf('let audio =')) +
@@ -41,6 +41,21 @@ vm.runInContext(`
   db.words=[{w:'rural'},{w:'Commute'}];
   assert.equal(allVocab()[0].w,'Commute');
   assert(writingTerms.has(normaliseTerm(allVocab()[1].w)));
+  fields['study-filter'] = { setAttribute(k,v){this[k]=v}, getAttribute(k){return this[k]} };
+  filterStudySession();
+  assert.equal(fields.count.textContent,'112 results');
+  fields.query.value='blind spots';
+  searchLibrary();
+  assert(fields.results.innerHTML.includes('blind spots'));
+  fields.query.value='';
+  filter.value='All';
+  searchLibrary();
+  assert.equal(fields.count.textContent,'112 results');
+  scope.value='1';
+  searchLibrary();
+  assert.equal(fields.count.textContent,'28 results');
+  scope.value='0';
+  filterStudySession();
   fields.query.value='Writing Practices';
   filter.value='All';
   searchLibrary();

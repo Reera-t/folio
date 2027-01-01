@@ -1082,3 +1082,16 @@ main { max-width: 920px; margin: 0 auto; padding-inline: 24px; }
 .writing th, .writing td { text-align: left; vertical-align: top; padding: 10px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .writing-field { display: grid; gap: 8px; line-height: 1.6; font-weight: 500; }
 .writing-field textarea { min-height: 80px; font-weight: 400; font-size: 16px; }
+
+.study-notes { min-width: 0; max-width: 100%; font-size: 15px; line-height: 1.65; color: var(--ink-2); overflow-wrap: anywhere; }
+.study-notes h4 { margin: 1em 0 .4em; color: var(--ink); }
+.study-notes p { margin: .45em 0; }
+.study-table { overflow-x: auto; margin-block: .75em; }
+.study-table table { border-collapse: collapse; width: 100%; }
+.study-table :is(td,th) { padding: .5em; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; min-width: 7em; }
+.study-question { padding-block: .65em; border-top: 1px solid var(--line); }
+.study-question summary { cursor: pointer; color: var(--ink); }
+.study-notes [dir="rtl"], .study-question summary:dir(rtl), .study-table :dir(rtl) { font-family: Vazirmatn, sans-serif; }
+#study-filter { margin-block: .5rem; }
+#study-filter[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+#study-filter[aria-pressed="true"]::before { content: "✓ "; }

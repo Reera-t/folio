@@ -715,6 +715,43 @@ for (const v of [...vocab,...Array.from(groupedGlossary.values()).flat()]) {
   Object.assign(v,{note:lesson.note,fa:lesson.fa,ex:[v.ex?.[0] || lesson.ex[0],...lesson.ex.slice(1)]});
 }
 
+// Keep session examples searchable without changing the identity of existing cards.
+const studyLabel = 'Grammar session';
+const sessionHeads = new Set(['serve as','a valuable lesson','advance a career','room to reflect',
+  'career advancement','proficiency','excessive','effective time management','perseverance','resilience']);
+const advancedTerms = new Set(['serve as a catalyst for','serve as a deterrent to','serve as a stepping stone to',
+  'blind spots','shortcomings','proficient','proficiently','leave someone little room to do something',
+  'room for error','room for negotiation','room for manoeuvre','leave little room for doubt','reflect upon',
+  'a temporary posting abroad','career progression','climb the career ladder','catalyst','deterrent','inversion',
+  'broaden professional horizons','enhance employment prospects','overseas posting']);
+for (const [w,fa,ipa,note,en,translation] of sessionTerms) {
+  const key = normaliseTerm(w);
+  sessionHeads.add(key);
+  if (vocab.some(v=>vocabKey(v.w) === vocabKey(w))) continue;
+  const ex = [advancedTerms.has(w) ? 'C1' : 'B2',en,translation];
+  const item = {w,fa,note,ex,also:[],phrases:[]};
+  vocab.push(item);
+  sentences.push(ex);
+  byTerm.set(key,ex);
+  PRON[key] = ipa;
+  manualMeanings.set(key,[note,fa,ipa]);
+  if (key.includes(' ')) expressionCatalog.set(key,item);
+  else {
+    singleCatalog.set(key,item);
+    previousSingles.set(key,new Set());
+  }
+}
+
+const sessionNotes = new Map();
+for (const [name,fa,note,en,translation,parts,drills] of sessionRules) {
+  const sample = ['New',en,translation];
+  sentences.push(sample);
+  const existing = grammar.find(g=>g[0]===name);
+  if (!existing) grammar.push([name,fa,note,[sample]]);
+  sessionNotes.set(name,{parts,drills,extra:existing ? [note,fa,sample] : null,
+    search:[studyLabel,fa,note,en,translation,...parts.flat(2),...drills.flat()].join(' ')});
+}
+
 // Starter cards predate the full expression lessons. Prefer the bilingual
 // lesson over the original short prompt, including after a sync.
 for (const key of ['keep track of','get the hang of','to weigh well in the mind']) {
@@ -912,6 +949,7 @@ function library() {
     <select id="filterLevel" aria-label="Level" onchange="searchLibrary()"><option value="">All levels</option><option>B1</option><option>B2</option><option>C1</option><option>C2</option></select>
     <span class="count" id="count" aria-live="polite"></span>
   </div>
+  <button type="button" id="study-filter" class="btn btn-quiet btn-sm" aria-pressed="false" onclick="filterStudySession()">Grammar session</button>
   <div id="vocab-filters" class="vocab-filters">
     <div class="segmented" role="radiogroup" aria-label="Vocabulary review status">
       ${reviewFilters.map(name => `<label><input type="radio" name="review-filter" value="${name}" ${name === 'All' ? 'checked' : ''} onchange="searchLibrary()">${name} <span class="n" id="total-${name}"></span></label>`).join('')}
@@ -929,9 +967,25 @@ function refreshCounts() {
   scopes.forEach(([, count], i) => { const el = document.querySelector(`[data-n="${i}"]`); if (el) el.textContent = nf.format(count()); });
 }
 
+function filterStudySession() {
+  const button = $('study-filter');
+  const active = button.getAttribute('aria-pressed') === 'true';
+  button.setAttribute('aria-pressed', String(!active));
+  $('query').value = '';
+  $('filterLevel').value = '';
+  document.querySelector('input[name="review-filter"][value="All"]').checked = true;
+  searchLibrary();
+}
+
 function searchLibrary(offset = 0) {
   const term = $('query').value.trim().toLowerCase(), scope = +document.querySelector('input[name="scope"]:checked').value;
   const level = $('filterLevel').value;
+  const studyButton = $('study-filter');
+  if (studyButton) {
+    studyButton.hidden = scope > 1;
+    if (scope > 1) studyButton.setAttribute('aria-pressed','false');
+  }
+  const studying = studyButton?.getAttribute('aria-pressed') === 'true';
   pageOffset = offset;
   $('vocab-filters').hidden = scope !== 0;
   if ($('lookup-report')) $('lookup-report').hidden = scope !== 0 && scope !== 2;
@@ -952,11 +1006,11 @@ function searchLibrary(offset = 0) {
   };
   const ok = lv => !level || lv === level;
   const list = [
-    () => vocabularyResults(v => [v, ...v.variants].some(row => ok(row.ex?.[0]) &&
-      match(row.w, row.fa, row.note, ...(row.ex || []),
+    () => vocabularyResults(v => (!studying || sessionHeads.has(v.originalKey) || sessionHeads.has(normaliseTerm(v.w))) && [v, ...v.variants].some(row => ok(row.ex?.[0]) &&
+      match(row.w, row.fa, row.note, sessionHeads.has(normaliseTerm(row.w)) ? studyLabel : "", ...(row.ex || []),
         ...(ieltsExamples.get(normaliseTerm(row.w)) || []), ...(row.also || []), ...(row.phrases || []).flat(),
         ...Object.values(writingTerms.get(normaliseTerm(row.w)) || {}).flat()))),
-    () => [...grammar].reverse().filter(g => match(g[0], g[1], g[2], Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat(), ...Object.values(writingRules.get(g[0]) || {}).flat())).map(g => () => grammarEntry(g)),
+    () => (studying ? sessionRules.map(([name])=>grammar.find(g=>g[0]===name)) : [...grammar].reverse()).filter(g => match(g[0], g[1], g[2], sessionNotes.get(g[0])?.search || "", Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat(), ...Object.values(writingRules.get(g[0]) || {}).flat())).map(g => () => grammarEntry(g)),
     () => activeCards().sort(newestFirst).filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.fa, c.e, c.eFa)).map(c => () => cardEntry(c)),
     () => writingPractices.filter(w => match(w.title, w.type, w.question, w.source, ...w.paragraphs.flat(),
       ...w.vocabulary.flat(), ...w.grammar.flat(), ...w.reuse.flat(), w.transfer, w.adapt)).map(w => () => writingEntry(w))
@@ -1041,6 +1095,7 @@ function vocabEntry(v) {
     ${v.also.length ? `<p class="also">Also: ${esc(v.also.join(', '))}</p>` : ''}
     ${v.phrases.length ? `<details class="phrases"><summary>${v.phrases.length} related phrase${v.phrases.length === 1 ? '' : 's'}</summary><ul>${v.phrases.map(([w, fa]) => relatedExpression(w,fa)).join('')}</ul></details>` : ''}
     ${v.ex ? v.edited ? renderExample(v.ex,false) : exampleHTML(v.w, false, v.ex) : ''}
+    ${sessionHeads.has(normaliseTerm(v.w)) ? `<small class="muted">${studyLabel}</small>` : ""}
     ${writingTermHTML(v)}
     ${variantHTML(v)}
   </article>`;
@@ -1062,6 +1117,27 @@ function grammarSamples(source) {
   return [...sentencePairs().values()].filter(x => source.test(x[1])).slice(0, 2);
 }
 
+function studyDetails(name) {
+  const lesson = sessionNotes.get(name);
+  if (!lesson) return '';
+  const {parts,drills,extra} = lesson;
+  const notes = parts.map(part => {
+    if (Array.isArray(part)) {
+      const rows = part.map((cells,i) => {
+        const tag = i ? 'td' : 'th';
+        return `<tr>${cells.map(c=>`<${tag} dir="auto">${esc(c)}</${tag}>`).join('')}</tr>`;
+      });
+      return `<div class="study-table"><table>${rows.join('')}</table></div>`;
+    }
+    if (part.startsWith('#')) return `<h4>${esc(part.slice(1))}</h4>`;
+    return `<p dir="auto" ${/^[آ-ی]/.test(part) ? 'lang="fa"' : ''}>${esc(part)}</p>`;
+  }).join('');
+  const practice = drills.map(([q,a])=>`<details class="study-question"><summary dir="auto">${esc(q)}</summary><p lang="en">${esc(a)}</p></details>`).join('');
+  return `<details class="phrases study-notes"><summary>${studyLabel} · Examples and notes</summary>
+    ${extra ? `<p>${esc(extra[0])}</p><p dir="rtl" lang="fa">${esc(extra[1])}</p>${renderExample(extra[2],false)}` : ''}
+    ${notes}</details>${practice ? `<section class="study-notes"><h4>${drills[0][0].startsWith('If ') ? 'Rewrite using inversion' : 'Translate into English'} · Select a prompt to check your answer</h4>${practice}</section>` : ''}`;
+}
+
 function grammarEntry([name, fa, note, source]) {
   const found = grammarSamples(source);
   const writing = writingRules.get(name);
@@ -1073,6 +1149,7 @@ function grammarEntry([name, fa, note, source]) {
       ${writing.existing ? `<p class="answer">${esc(writing.note)}</p><span class="fa" lang="fa" dir="rtl">${esc(writing.fa)}</span>` : ''}
       ${exampleHTML('', false, writing.sample)}` : ''}
     ${found.filter(x => x[1] !== writing?.sample[1]).map(x => exampleHTML('', false, x)).join('')}
+    ${studyDetails(name)}
   </article>`;
 }
 
@@ -1515,6 +1592,7 @@ function britishVoice() {
 // The standalone forms default to the wrong part of speech on some UK voices.
 function speechText(text) {
   const key = normaliseTerm(text);
+  if (key === 'live abroad') return 'to live abroad';
   if (key === 'content') return 'quite content';
   if (['articulate', 'advocate', 'deliberate', 'replicate', 'intrigue'].includes(key)) return 'to ' + key;
   if (!PRON[key]) return text;
