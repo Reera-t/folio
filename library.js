@@ -55,7 +55,7 @@ const vocab = (() => {
 
 // Saved progress for retired imports stays out of the active deck.
 const retiredKeys = new Set(retiredImports.map(row => JSON.stringify(row)));
-function activeCards() { return db.cards.filter(c => !retiredKeys.has(JSON.stringify([c.w, c.src, c.j]))); }
+function activeCards() { return db.cards.filter(c => !c.paused && !retiredKeys.has(JSON.stringify([c.w, c.src, c.j]))); }
 const findCard = w => activeCards().find(c => c.w.trim().toLowerCase() === w.trim().toLowerCase());
 
 function levelBadge(level) { return `<span class="badge ${level}">${level}</span>`; }
@@ -225,6 +225,10 @@ function writingTermHTML(item) {
 }
 
 function cardExample(c, showLevel = false) {
+  if (c.edited || (c.fa && c.e !== knownExample(c.w)?.[1])) {
+    const gloss = c.fa && c.fa !== c.a ? `<p class="fa" lang="fa" dir="rtl">${esc(c.fa)}</p>` : '';
+    return gloss + (c.e ? renderExample(['New',c.e,c.eFa],false) : c.edited ? '' : exampleHTML(c.w,showLevel));
+  }
   const item = knownExample(c.w);
   if (!c.e || c.e === item?.[1]) {
     const fa = studySense(normaliseTerm(c.w), c.e)?.sense[1];
@@ -238,7 +242,18 @@ function cardExample(c, showLevel = false) {
 function exampleHTML(word, showLevel = false, given) {
   const item = given || knownExample(word);
   if (!item) return '';
-  const [level, en, fa, source, machine] = item;
+  const key = normaliseTerm(word);
+  const model = ieltsExamples.get(key);
+  // A personal sentence may use a different sense. Only promote a model over
+  // the corresponding library example, leaving user-authored text untouched.
+  if (model && item[1] === knownExample(key)?.[1] && item[1] !== model[0]) {
+    return renderExample([item[0], ...model], showLevel) +
+      `<details class="phrases"><summary>Original example</summary>${renderExample(item, false)}</details>`;
+  }
+  return renderExample(item, showLevel);
+}
+
+function renderExample([level, en, fa, source, machine], showLevel) {
   return `<section class="example">${showLevel && level !== 'New' ? levelBadge(level) : ''}<p lang="en" dir="ltr">${esc(en)}</p>${fa ? `<p lang="fa" dir="rtl">${esc(fa)}</p>` : ''}${machine ? '<small>Machine translation</small>' : ''}${sourceHTML(source)}</section>`;
 }
 
@@ -304,6 +319,7 @@ function repairVocabulary(data) {
   let changed = false;
   const originals = new Map();
   for (const row of [...(data.words || []), ...data.cards]) {
+    if (row.edited) continue;
     const key = normaliseTerm(row.w);
     if (key === 'merely' && row.a === 'Wholly, entirely.') {
       row.a = 'Only or simply, without anything more.';
@@ -324,6 +340,7 @@ function repairVocabulary(data) {
   }
   for (const rows of [data.words || [], data.cards]) {
     for (const row of rows) {
+      if (row.edited) continue;
       if (normaliseTerm(row.w) === 'ntentionally') {
         row.w = 'intentionally';
         changed = true;
@@ -349,6 +366,7 @@ function repairVocabulary(data) {
     changed = true;
   }
   for (const card of data.cards) {
+    if (card.edited) continue;
     const key = normaliseTerm(card.w);
     const item = knownExample(card.w);
     if (!item) continue;
@@ -509,7 +527,13 @@ function allVocab() {
     ex: m.e ? [studyLevels.get(normaliseTerm(m.w)) || byTerm.get(normaliseTerm(m.w))?.[0] || 'New',
       m.e, m.eFa, m.source, m.machineTranslated] : knownExample(m.w)
   }));
-  return foldVocabulary([...added, ...vocab].sort((a, b) => vocabOrder(b) - vocabOrder(a)));
+  return foldVocabulary([...added, ...vocab].sort((a, b) => vocabOrder(b) - vocabOrder(a))).map(v => {
+    const originalKey = vocabKey(v.w);
+    const edit = db.vocabEdits?.[originalKey];
+    if (!edit?.w) return { ...v, originalKey };
+    return { ...v, originalKey, edited: true, unverifiedMeaning: false, w: edit.w, note: edit.a, fa: edit.fa,
+      ex: edit.e ? [v.ex?.[0] || 'New', edit.e, edit.eFa] : null };
+  });
 }
 
 // Retain explicit Fresh decisions so an older sync cannot resurrect Reviewed.
@@ -526,7 +550,7 @@ function mergeReviewStatus(...sources) {
 function importPastReviews(data) {
   let changed = false;
   for (const c of data.cards) {
-    if (!(c.b > 1) || !['Word', 'Expression'].includes(c.q)) continue;
+    if (c.paused || retiredKeys.has(JSON.stringify([c.w, c.src, c.j])) || !['Word', 'Expression'].includes(c.q)) continue;
     const key = normaliseTerm(c.w);
     if (Object.hasOwn(data.reviewStatus || {}, key)) continue;
     (data.reviewStatus ??= {})[key] = { done: true, at: 0 };
@@ -549,13 +573,49 @@ function setReviewed(w, done) {
   const states = db.reviewStatus ??= {};
   states[key] = { done, at: Math.max(Date.now(), (reviewFor(w)?.at || 0) + 1) };
 }
+function linkedCards(w) {
+  return db.cards.filter(c => ['Word','Expression'].includes(c.q) &&
+    !retiredKeys.has(JSON.stringify([c.w, c.src, c.j])) && vocabKey(c.w) === vocabKey(w));
+}
+function wordFields(v) {
+  const model = !v.edited && v.ex?.[1] === knownExample(v.w)?.[1] && ieltsExamples.get(normaliseTerm(v.w));
+  const [e, eFa] = model || v.ex?.slice(1) || [];
+  return { w:v.w, a:v.note || '', fa:v.fa || '', e:e || '', eFa:eFa || '' };
+}
+function saveWordEdit(v, fields) {
+  const {w,a,fa,e,eFa} = fields;
+  const key = vocabKey(w);
+  if (allVocab().some(x => x.originalKey !== v.originalKey && [x.originalKey,vocabKey(x.w)].includes(key)) ||
+      (key !== vocabKey(v.w) && linkedCards(w).length)) {
+    toast('That word already exists.');
+    return false;
+  }
+  const edits = db.vocabEdits ??= {};
+  edits[v.originalKey] = {w,a,fa,e,eFa,at:Math.max(Date.now(),(edits[v.originalKey]?.at || 0)+1)};
+  const done = isReviewed(v.w);
+  for (const card of linkedCards(v.w)) {
+    if (w !== card.w) Object.assign(card,{ipa:'',ipaTried:false});
+    Object.assign(card,{w,a:a || fa,fa,e,eFa,edited:true,source:null,machineTranslated:false,q:w.includes(' ') ? 'Expression':'Word'});
+  }
+  if (key !== vocabKey(v.w)) setReviewed(w,done);
+  return true;
+}
 function changeReviewStatus(button) {
   const w = button.dataset.word;
-  const done = !isReviewed(w);
+  const v = allVocab().find(x => x.w === w);
+  if (!v) return;
+  const cards = linkedCards(w);
+  const done = !cards.some(c => !c.paused);
+  if (!cards.length) {
+    const fields = wordFields(v);
+    db.cards.push({...fields,a:fields.a || fields.fa,edited:!!v.edited,q:w.includes(' ') ? 'Expression':'Word',
+      b:1,d:date(),addedAt:Date.now()});
+  } else for (const card of cards) card.paused = !done;
   setReviewed(w, done);
   save();
   searchLibrary(pageOffset);
-  toast('“' + w + '” moved to ' + (done ? 'Reviewed' : 'Fresh'));
+  refreshCounts();
+  toast('“' + w + '” moved to ' + (done ? 'Leitner · Reviewed' : 'Fresh'));
 }
 const reviewFilters = ['Fresh', 'Reviewed', 'All'];
 function filterVocab(entries, filter) {
@@ -587,7 +647,7 @@ function library() {
     <div class="segmented" role="radiogroup" aria-label="Vocabulary review status">
       ${reviewFilters.map(name => `<label><input type="radio" name="review-filter" value="${name}" ${name === 'All' ? 'checked' : ''} onchange="searchLibrary()">${name} <span class="n" id="total-${name}"></span></label>`).join('')}
     </div>
-    <small class="muted">Newest first</small>
+    <small class="muted">Newest first · + Move to Leitner · ✓ Return to Fresh</small>
   </div>
   <div id="writing-sync" hidden><button type="button" class="btn btn-quiet btn-sm" onclick="syncDialog()">Writing sync</button> <small class="muted" id="writing-sync-state" role="status"></small></div>
   <div id="results" class="results"></div>`;
@@ -622,10 +682,11 @@ function searchLibrary(offset = 0) {
   const ok = lv => !level || lv === level;
   const list = [
     () => vocabularyResults(v => [v, ...v.variants].some(row => ok(row.ex?.[0]) &&
-      match(row.w, row.fa, row.note, ...(row.ex || []), ...(row.also || []), ...(row.phrases || []).flat(),
+      match(row.w, row.fa, row.note, ...(row.ex || []),
+        ...(ieltsExamples.get(normaliseTerm(row.w)) || []), ...(row.also || []), ...(row.phrases || []).flat(),
         ...Object.values(writingTerms.get(normaliseTerm(row.w)) || {}).flat()))),
     () => [...grammar].reverse().filter(g => match(g[0], g[1], g[2], Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat(), ...Object.values(writingRules.get(g[0]) || {}).flat())).map(g => () => grammarEntry(g)),
-    () => activeCards().sort(newestFirst).filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c)),
+    () => activeCards().sort(newestFirst).filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.fa, c.e, c.eFa)).map(c => () => cardEntry(c)),
     () => writingPractices.filter(w => match(w.title, w.type, w.question, w.source, ...w.paragraphs.flat(),
       ...w.vocabulary.flat(), ...w.grammar.flat(), ...w.reuse.flat(), w.transfer, w.adapt)).map(w => () => writingEntry(w))
   ][scope]();
@@ -695,28 +756,30 @@ function toggleReview(b) {
 }
 
 function vocabEntry(v) {
-  const reviewed = isReviewed(v.w);
+  const reviewed = linkedCards(v.w).some(c => !c.paused);
+  const action = reviewed ? 'Move to Fresh' : 'Move to Leitner';
   const level = v.ex && v.ex[0] !== 'New' ? levelBadge(v.ex[0]) : '', ipa = ipaFor(v.w);
-  return `<article class="entry">
+  return `<article class="entry vocabulary-entry">
+    <button class="btn icon-btn add-toggle" type="button" data-word="${attr(v.w)}" onclick="changeReviewStatus(this)"
+      title="${action}" aria-label="${action}: ${attr(v.w)}" aria-pressed="${reviewed}">${icon(reviewed ? 'check' : 'plus')}</button>
     <div class="entry-head"><span class="word" dir="auto">${esc(v.w)}</span>${ipa ? `<span class="ipa" lang="en-fonipa">${esc(ipa)}</span>` : ''}${speakButton(v.w)}${level}</div>
-    ${toggleButton(v.w, v.fa || v.note || 'Add a meaning', v.w.includes(' ') ? 'Expression' : 'Word', v.ex?.[1])}
+    <button type="button" class="btn btn-quiet btn-sm word-edit" data-word="${attr(v.w)}" onclick="add(-1,this.dataset.word)">Edit</button>
     ${v.fa ? `<span class="fa" lang="fa" dir="rtl">${esc(v.fa)}</span>` : ''}
     ${v.unverifiedMeaning ? '<small>Automatic lookup · Check meaning in context</small>' : ''}
-    ${v.note ? `<p class="answer">${esc(v.note)}</p>` : v.mine ? '<p class="answer">Waiting for an update</p>' : ''}
+    ${v.note ? `<p class="answer">${esc(v.note)}</p>` : v.mine && !v.edited ? '<p class="answer">Waiting for an update</p>' : ''}
     ${v.also.length ? `<p class="also">Also: ${esc(v.also.join(', '))}</p>` : ''}
     ${v.phrases.length ? `<details class="phrases"><summary>${v.phrases.length} related phrase${v.phrases.length === 1 ? '' : 's'}</summary><ul>${v.phrases.map(([w, fa]) => `<li><span dir="auto">${esc(w)}</span>${fa ? `<span lang="fa" dir="rtl">${esc(fa)}</span>` : ''}</li>`).join('')}</ul></details>` : ''}
-    ${v.ex ? exampleHTML(v.w, false, v.ex) : ''}
+    ${v.ex ? v.edited ? renderExample(v.ex,false) : exampleHTML(v.w, false, v.ex) : ''}
     ${writingTermHTML(v)}
     ${variantHTML(v)}
-    <div class="review-status">
-      <button class="btn btn-quiet btn-sm" type="button" data-word="${attr(v.w)}" onclick="changeReviewStatus(this)"
-        aria-label="${reviewed ? 'Move to Fresh' : 'Mark as reviewed'}: ${attr(v.w)}">${reviewed ? '✓ Reviewed · Move to Fresh' : 'Mark as reviewed'}</button>
-    </div>
   </article>`;
 }
 
 function sentencePairs() {
   const rows = new Map(sentences.map(x => [x[1], x]));
+  for (const [word, [en, fa]] of ieltsExamples) {
+    rows.set(en, [knownExample(word)?.[0] || 'New', en, fa]);
+  }
   for (const m of [...myWords(), ...activeCards()]) {
     if (m.e && m.eFa && !rows.has(m.e)) rows.set(m.e, ['New', m.e, m.eFa, m.source, m.machineTranslated]);
   }
@@ -811,11 +874,13 @@ function registerWord(card) {
   }
   let entry = wordRecord(card.w);
   if (!entry) {
-    entry = { addedAt: Date.now(), w: card.w, a: card.a, customAnswer: !!card.a, fa: '', e: card.e, auto: true };
+    entry = { addedAt: Date.now(), w: card.w, a: card.a, customAnswer: !!card.a, fa: card.fa || '', eFa: card.eFa || '', e: card.e, auto: true };
     myWords().unshift(entry);
   } else if (card.e && card.e !== entry.e) {
-    Object.assign(entry, { e: card.e, eFa: '', source: null, auto: true });
+    Object.assign(entry, { e: card.e, eFa: card.eFa || '', source: null, auto: true });
   }
+  if (card.fa) entry.fa = card.fa;
+  if (card.eFa && card.e === entry.e) entry.eFa = card.eFa;
   card.a ||= entry.a;
   card.e ||= entry.e;
   if (card.e && card.e === entry.e) {
@@ -991,6 +1056,7 @@ async function updateWords(retry = false, automatic = false) {
         if (current[field] === snapshot[field] && field in result) current[field] = result[field];
       }
       for (const c of db.cards.filter(c => normaliseTerm(c.w) === key)) {
+        if (c.edited) continue;
         c.a ||= current.a;
         c.ipa ||= current.ipa;
         c.ipaTried = current.ipaTried;

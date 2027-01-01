@@ -11,7 +11,7 @@ const ctx = vm.createContext({
   assert, fields, filter, scope, db:{cards:[],words:[],days:{}}, seed:[],
   document:{getElementById:()=>null,querySelectorAll:()=>[],querySelector:s=>s.includes('review-filter') ? filter : scope},
   $:id=>fields[id], nf:new Intl.NumberFormat('en'), updateScrollNav(){},
-  save(){}, toast(){}, icon:String, svg:String, esc:String, TTS:true,
+  date:()=>"2026-12-31",save(){}, toast(){}, icon:String, svg:String, esc:String, TTS:true,
   localStorage:{getItem:()=>null,setItem(){}}, crypto:require('node:crypto'),
   window:{addEventListener(){}}
 });
@@ -54,14 +54,14 @@ vm.runInContext(`
   db.words.push({w:'New addition',addedAt:1800000000000});
   assert.equal(allVocab()[0].w,'New addition');
   db.words=[{w:'Earlier',addedAt:1800000000000},{w:'Later',addedAt:1900000000000}];
-  db.cards=[{q:'Word',w:'Earlier',b:2},{q:'Word',w:'Later',b:1}];
+  db.cards=[{q:'Word',w:'Earlier',b:2}];
   assert(importPastReviews(db));
   assert(!isReviewed('Later'));
   assert(isReviewed('EARLIER'));
   assert.equal(allVocab()[0].w,'Later');
   fields.query.value='later';
   searchLibrary();
-  assert(fields.results.innerHTML.includes('Mark as reviewed: Later'));
+  assert(fields.results.innerHTML.includes('Move to Leitner: Later'));
   const before=JSON.stringify(db.cards);
   changeReviewStatus({dataset:{word:'Later'}});
   assert(!fields.results.innerHTML.includes('Move to Fresh: Later'));
@@ -74,14 +74,28 @@ vm.runInContext(`
   const remote=payloadFrom(db,{cards:{},words:{}},0);
   changeReviewStatus({dataset:{word:'Later'}});
   assert(!fields.results.innerHTML.includes('Move to Fresh: Later'));
-  assert.equal(JSON.stringify(db.cards),before);
+  assert.equal(JSON.stringify(activeCards()),before);
   filter.value='All';
   searchLibrary();
-  assert(fields.results.innerHTML.includes('Mark as reviewed: Later'));
+  assert(fields.results.innerHTML.includes('Move to Leitner: Later'));
   setReviewed('Earlier',false);
   assert(!importPastReviews(db));
   const merged=mergePayload(remote,remote,db,false);
   assert.equal(merged.db.reviewStatus.later.done,false);
+  changeReviewStatus({dataset:{word:'Later'}});
+  const later = deckCard('Later','Word');
+  assert.equal(later.b,1);
+  later.b=4;
+  changeReviewStatus({dataset:{word:'Later'}});
+  changeReviewStatus({dataset:{word:'Later'}});
+  assert.equal(deckCard('Later','Word').b,4);
+  const v=allVocab().find(x=>x.w==='Later');
+  assert(saveWordEdit(v,{w:'Eventually',a:'In the end',fa:'سرانجام',e:'Eventually, we agreed.',eFa:'سرانجام توافق کردیم.'}));
+  assert.equal(deckCard('Eventually','Word').b,4);
+  assert(isReviewed('Eventually'));
+  assert(vocabEntry(allVocab().find(x=>x.w==='Eventually')).includes('سرانجام توافق کردیم.'));
+  assert.equal(mergePayload(remote,remote,db,false).db.vocabEdits.later.w,'Eventually');
+  for (const [word,[en,fa]] of ieltsExamples) assert(en && persianText(fa),word);
   const oldAlias = "Fulfil one’s potential";
   const canonical = 'Fulfil your potential';
   db.words.push({w:oldAlias,fa:'ترجمهٔ شخصی',e:'My own wording.',eFa:'نمونهٔ شخصی'},
@@ -107,6 +121,6 @@ vm.runInContext(`
   assert(fields.results.innerHTML.includes('Incorporate A into B'));
   assert.equal(merged.db.reviewStatus.earlier.done,false);
   assert.equal(merged.db.words[1].addedAt,1900000000000);
-  assert.equal(mergeReviewStatus(db.reviewStatus,remote.db.reviewStatus).later.done,false);
+  assert.equal(mergeReviewStatus(db.reviewStatus,remote.db.reviewStatus).later.done,true);
 `,ctx);
 console.log('Review filters, order, undo, legacy cards and sync passed');

@@ -96,6 +96,15 @@ async function fetchRemote() {
 }
 
 /* Merge local changes with remote changes since the last common snapshot. */
+function mergeVocabEdits(...sources) {
+  const result = Object.create(null);
+  for (const source of sources) for (const [key, edit] of Object.entries(source || {})) {
+    if (typeof edit?.w === 'string' && Number.isFinite(edit.at) && (!result[key] || edit.at > result[key].at))
+      result[key] = edit;
+  }
+  return result;
+}
+
 function mergePayload(base, remote, localData, firstSync) {
   const now = Date.now();
   const baseDb = base?.db || { cards: [], words: [], days: {} };
@@ -167,6 +176,7 @@ function mergePayload(base, remote, localData, firstSync) {
   if (localData.level !== baseDb.level) syncStore.levelTime = now;
   if ((remote?.levelTime || 0) > syncStore.levelTime && remoteDb?.level) merged.level = remoteDb.level;
   merged.writing = mergeWriting(firstSync ? {} : baseDb.writing, localData.writing, remoteDb?.writing);
+  merged.vocabEdits = mergeVocabEdits(baseDb.vocabEdits,remoteDb?.vocabEdits,localData.vocabEdits);
   merged.reviewStatus = mergeReviewStatus(baseDb.reviewStatus, remoteDb?.reviewStatus, localData.reviewStatus);
   importPastReviews(merged);
   repairVocabulary(merged);
@@ -206,7 +216,7 @@ async function syncNow({ manual = false } = {}) {
     let remote = await fetchRemote();
     const firstSync = !syncStore.base;
     const base = syncStore.base || remote?.payload || null;
-    let beforeUpload = clone(db.writing || {});
+    let beforeUpload = clone(db);
     const merged = mergePayload(base, remote?.payload || null, db, firstSync);
     let id = remote?.id;
     if (!remote || !samePayload(merged, remote.payload)) {
@@ -220,7 +230,7 @@ async function syncNow({ manual = false } = {}) {
         if (e.status === 412) {
           // Another device wrote between our read and write: fetch and merge once more.
           remote = await fetchRemote();
-          beforeUpload = clone(db.writing || {});
+          beforeUpload = clone(db);
           const retry = mergePayload(syncStore.base || remote?.payload || null, remote?.payload || null, db, !syncStore.base);
           const result = await gistAPI('/gists/' + remote.id, { method: 'PATCH', headers: remote.etag ? { 'If-Match': remote.etag } : {}, body: JSON.stringify({ files: { [SYNC.file]: { content: JSON.stringify(retry, null, 2) } } }) });
           Object.assign(merged, retry);
@@ -231,9 +241,13 @@ async function syncNow({ manual = false } = {}) {
     localStorage.setItem(SYNC.gistKey, id);
     // Preserve edits made while the upload was in flight. The sync base must
     // remain the exact snapshot sent to GitHub until the next upload.
-    const writing = mergeWriting(beforeUpload, db.writing, merged.db.writing);
+    const writing = mergeWriting(beforeUpload.writing || {}, db.writing, merged.db.writing);
     if (JSON.stringify(writing) !== JSON.stringify(merged.db.writing)) SYNC.queued = true;
-    db = { ...merged.db, writing };
+    const changed = ['cards','words','vocabEdits','reviewStatus'].some(k =>
+      JSON.stringify(beforeUpload[k]) !== JSON.stringify(db[k]));
+    if (changed) SYNC.queued = true;
+    const latest = changed ? mergePayload({ ...merged, db:beforeUpload },merged,db,false).db : merged.db;
+    db = { ...latest, writing };
     localStorage.setItem('folio1', JSON.stringify(db)); // no save(), so this does not queue another sync
     syncStore.base = clone(merged);
     syncStore.levelTime = merged.levelTime;

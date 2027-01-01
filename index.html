@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="studio.css?v=compact1">
+<link rel="stylesheet" href="studio.css?v=model1">
 </head>
 <body>
 <a class="skip" href="#page">Skip to content</a>
@@ -63,12 +63,12 @@
 </svg>
 
 <script src="glossary.js?v=1"></script>
-<script src="examples.js?v=senses1"></script>
+<script src="examples.js?v=model1"></script>
 <script src="pron.js?v=ipa1"></script>
 <script src="extras.js?v=grammar1"></script>
 <script src="writing.js?v=3"></script>
-<script src="library.js?v=variants1"></script>
-<script src="sync.js?v=writing2"></script>
+<script src="library.js?v=model1"></script>
+<script src="sync.js?v=model1"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -236,26 +236,47 @@ function lesson(i) {
 }
 
 /* ---------- Cards ---------- */
-function add(i = -1) {
-  const isNew = i < 0, c = isNew ? {} : db.cards[i];
+function add(i = -1, word = '') {
+  const card = db.cards[i];
+  const target = word || (['Word','Expression'].includes(card?.q) && card.w);
+  const v = target && allVocab().find(x => vocabKey(x.w) === vocabKey(target));
+  const isNew = !card && !v;
+  let c = v ? wordFields(v) : card || {};
+  const currentCard = () => db.cards.find(x => x.w === card.w && x.q === card.q);
+  if (v && card && !v.edited) {
+    c.a ||= card.a === c.fa ? '' : card.a;
+    c.fa ||= card.fa;
+    if (card.e && card.e !== v.ex?.[1] && card.e !== c.e) Object.assign(c,{e:card.e,eFa:card.eFa});
+  }
   pop(isNew ? 'Add card' : 'Edit card', `<form id="editor" class="dialog-body form" autocomplete="off">
-    <fieldset><legend>Card type</legend>
+    <fieldset ${v ? 'hidden disabled' : ''}><legend>Card type</legend>
       <div class="segmented">${['Word', 'Expression', 'Grammar', 'Sentence'].map(q => `<label><input type="radio" name="q" value="${q}" ${(c.q || 'Word') === q ? 'checked' : ''}>${q}</label>`).join('')}</div>
     </fieldset>
     <label class="field"><span>Word or prompt</span><input class="input" name="w" lang="en" spellcheck="true" autocapitalize="none" required></label>
     <label class="field"><span>Meaning or answer <small>(optional for words and expressions)</small></span><textarea name="a"></textarea></label>
+    <label class="field"><span>Persian translation</span><textarea name="fa" lang="fa" dir="rtl"></textarea></label>
     <label class="field"><span>Your example sentence <small>(optional)</small></span><input class="input" name="e"></label>
-    <p class="muted">Words and expressions are looked up automatically. MyMemory translates missing Persian text, including examples you enter.</p>
-    ${exampleHTML(c.w, true)}
-    <div class="actions"><button class="btn btn-primary">Save card</button>${isNew ? '' : `<button type="button" class="btn btn-danger" id="del">Delete</button>`}</div>
+    <label class="field"><span>Persian translation of example</span><textarea name="eFa" lang="fa" dir="rtl"></textarea></label>
+    ${isNew ? '<p class="muted">Words and expressions are looked up automatically.</p>' : ''}
+    <div class="actions"><button class="btn btn-primary">Save card</button>${!card ? '' : `<button type="button" class="btn btn-danger" id="del">Delete</button>`}</div>
   </form>`);
   const f = $('editor');
-  for (const x of ['w', 'a', 'e']) f.elements[x].value = c[x] || '';
+  for (const x of ['w', 'a', 'fa', 'e', 'eFa']) f.elements[x].value = c[x] || '';
   f.onsubmit = e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f));
     data.w = data.w.trim();
     if (!data.w) return;
+    if (card && !currentCard()) return toast("Card changed. Reopen the editor.");
+    if (card && !v) c = currentCard();
+    if (v) {
+      if (!data.a.trim() && !data.fa.trim()) return toast('Enter a meaning or Persian translation.');
+      if (saveWordEdit(v,data)) { finish(); toast('Word saved'); }
+      return;
+    }
+    if (isNew && ['Word','Expression'].includes(data.q) && linkedCards(data.w).length)
+      return toast('Card already exists. Use Edit or + in Vocabulary.');
+    if (!isNew) data.edited = true;
     if (!isNew && normaliseTerm(c.w) !== normaliseTerm(data.w)) {
       const old = wordRecord(c.w);
       if (old?.issue && !old.a && !old.e) db.words.splice(db.words.indexOf(old), 1);
@@ -264,9 +285,10 @@ function add(i = -1) {
       c.ipa = '';
       c.ipaTried = false;
     }
-    if (!isNew && c.e !== data.e) Object.assign(c, { eFa: '', source: null, machineTranslated: false });
+    if (!isNew && c.e !== data.e) Object.assign(c, { source: null, machineTranslated: false });
     if (isNew) db.cards.push({ ...data, addedAt: Date.now(), b: 1, d: date() }); else Object.assign(c, data);
     const saved = isNew ? db.cards.at(-1) : c;
+    if (['Word','Expression'].includes(saved.q)) setReviewed(saved.w,true);
     const entry = registerWord(saved);
     if (isNew) pageOffset = 0;
     repairVocabulary(db);
@@ -276,10 +298,16 @@ function add(i = -1) {
       queueWord(entry.w);
     } else toast(isNew ? 'Card added' : 'Card saved');
   };
-  if (!isNew) {
+  if (card) {
     const del = $('del');
     del.onclick = () => {
-      if (del.dataset.arm) { db.cards.splice(i, 1); finish(); toast('Card deleted'); }
+      if (del.dataset.arm) {
+        const index = db.cards.indexOf(currentCard());
+        if (index < 0) return toast('Card changed. Reopen the editor.');
+        db.cards.splice(index, 1);
+        if (['Word','Expression'].includes(card.q) && !linkedCards(card.w).some(x=>!x.paused)) setReviewed(card.w,false);
+        finish(); toast('Card deleted');
+      }
       else {
         del.dataset.arm = '1';
         del.textContent = 'Confirm delete';
@@ -447,9 +475,10 @@ function validBackup(d) {
 function applyBackup(data, mode) {
   const cards = data.cards.map(c => ({ ...c, q: c.q || 'Word', e: c.e || '', b: c.b || 1, d: c.d || date() }));
   if (mode === 'replace') {
-    db = { level: data.level || db.level, cards, days: data.days, words: data.words || [], writing: mergeWriting({}, data.writing), reviewStatus: mergeReviewStatus(data.reviewStatus) };
+    db = { level: data.level || db.level, cards, days: data.days, words: data.words || [], writing: mergeWriting({}, data.writing), vocabEdits: mergeVocabEdits(data.vocabEdits), reviewStatus: mergeReviewStatus(data.reviewStatus) };
   } else {
     db.writing = mergeWriting({}, db.writing, data.writing);
+    db.vocabEdits = mergeVocabEdits(db.vocabEdits,data.vocabEdits);
     db.reviewStatus = mergeReviewStatus(db.reviewStatus, data.reviewStatus);
     const key = c => (c.w + '|' + c.a).trim().toLowerCase();
     const have = new Set(db.cards.map(key));
