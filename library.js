@@ -724,9 +724,9 @@ const advancedTerms = new Set(['serve as a catalyst for','serve as a deterrent t
   'room for error','room for negotiation','room for manoeuvre','leave little room for doubt','reflect upon',
   'a temporary posting abroad','career progression','climb the career ladder','catalyst','deterrent','inversion',
   'broaden professional horizons','enhance employment prospects','overseas posting']);
-for (const [w,fa,ipa,note,en,translation] of sessionTerms) {
+for (const [w] of sessionTerms) sessionHeads.add(normaliseTerm(w));
+for (const [w,fa,ipa,note,en,translation] of [...sessionTerms,...additionalTerms]) {
   const key = normaliseTerm(w);
-  sessionHeads.add(key);
   if (vocab.some(v=>vocabKey(v.w) === vocabKey(w))) continue;
   const ex = [advancedTerms.has(w) ? 'C1' : 'B2',en,translation];
   const item = {w,fa,note,ex,also:[],phrases:[]};
@@ -742,15 +742,39 @@ for (const [w,fa,ipa,note,en,translation] of sessionTerms) {
   }
 }
 
+// Reuse dictionary entries and attach alternative examples to the same headword.
+const alternatives = new Map();
+for (const [word, gloss, pairs] of exampleSets) {
+  const key = vocabKey(word);
+  if (!vocab.some(v=>vocabKey(v.w)===key)) {
+    const entry = singleCatalog.get(word);
+    if (entry) vocab.push({...entry,also:[],phrases:[]});
+  }
+  alternatives.set(key,{gloss,pairs,search:[gloss,...pairs.flat()].join(' ')});
+}
+function alternativeExamples(v) {
+  const group = alternatives.get(v.originalKey || vocabKey(v.w));
+  if (!group) return '';
+  const seen = [v,...(v.variants || [])].map(row=>row.ex?.[1]);
+  const rows = group.pairs.filter(([en])=>!seen.some(other=>sameSentence(en,other)));
+  if (!rows.length) return '';
+  return `<details class="phrases"><summary>More examples · <span lang="fa" dir="rtl">${esc(group.gloss)}</span></summary>
+    ${rows.map(pair=>renderExample(['New',...pair],false)).join('')}</details>`;
+}
+
+const practiceNotes = new Map();
 const sessionNotes = new Map();
-for (const [name,fa,note,en,translation,parts,drills] of sessionRules) {
+function addStudyRule(target,label,[name,fa,note,en,translation,parts,drills]) {
   const sample = ['New',en,translation];
   sentences.push(sample);
   const existing = grammar.find(g=>g[0]===name);
   if (!existing) grammar.push([name,fa,note,[sample]]);
-  sessionNotes.set(name,{parts,drills,extra:existing ? [note,fa,sample] : null,
-    search:[studyLabel,fa,note,en,translation,...parts.flat(2),...drills.flat()].join(' ')});
+  target.set(name,{label,parts,drills,extra:existing ? [note,fa,sample] : null,
+    search:[label,fa,note,en,translation,...parts.flat(2),...drills.flat()].join(' ')});
 }
+
+for (const rule of sessionRules) addStudyRule(sessionNotes,studyLabel,rule);
+for (const rule of practiceRules) addStudyRule(practiceNotes,'Practice',rule);
 
 // Starter cards predate the full expression lessons. Prefer the bilingual
 // lesson over the original short prompt, including after a sync.
@@ -1007,10 +1031,10 @@ function searchLibrary(offset = 0) {
   const ok = lv => !level || lv === level;
   const list = [
     () => vocabularyResults(v => (!studying || sessionHeads.has(v.originalKey) || sessionHeads.has(normaliseTerm(v.w))) && [v, ...v.variants].some(row => ok(row.ex?.[0]) &&
-      match(row.w, row.fa, row.note, sessionHeads.has(normaliseTerm(row.w)) ? studyLabel : "", ...(row.ex || []),
+      match(row.w, row.fa, row.note, alternatives.get(v.originalKey)?.search || "", sessionHeads.has(normaliseTerm(row.w)) ? studyLabel : "", ...(row.ex || []),
         ...(ieltsExamples.get(normaliseTerm(row.w)) || []), ...(row.also || []), ...(row.phrases || []).flat(),
         ...Object.values(writingTerms.get(normaliseTerm(row.w)) || {}).flat()))),
-    () => (studying ? sessionRules.map(([name])=>grammar.find(g=>g[0]===name)) : [...grammar].reverse()).filter(g => match(g[0], g[1], g[2], sessionNotes.get(g[0])?.search || "", Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat(), ...Object.values(writingRules.get(g[0]) || {}).flat())).map(g => () => grammarEntry(g)),
+    () => (studying ? sessionRules.map(([name])=>grammar.find(g=>g[0]===name)) : [...grammar].reverse()).filter(g => match(g[0], g[1], g[2], practiceNotes.get(g[0])?.search || "", sessionNotes.get(g[0])?.search || "", Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat(), ...Object.values(writingRules.get(g[0]) || {}).flat())).map(g => () => grammarEntry(g)),
     () => activeCards().sort(newestFirst).filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.fa, c.e, c.eFa)).map(c => () => cardEntry(c)),
     () => writingPractices.filter(w => match(w.title, w.type, w.question, w.source, ...w.paragraphs.flat(),
       ...w.vocabulary.flat(), ...w.grammar.flat(), ...w.reuse.flat(), w.transfer, w.adapt)).map(w => () => writingEntry(w))
@@ -1098,6 +1122,7 @@ function vocabEntry(v) {
     ${sessionHeads.has(normaliseTerm(v.w)) ? `<small class="muted">${studyLabel}</small>` : ""}
     ${writingTermHTML(v)}
     ${variantHTML(v)}
+    ${alternativeExamples(v)}
   </article>`;
 }
 
@@ -1117,8 +1142,8 @@ function grammarSamples(source) {
   return [...sentencePairs().values()].filter(x => source.test(x[1])).slice(0, 2);
 }
 
-function studyDetails(name) {
-  const lesson = sessionNotes.get(name);
+function studyDetails(name, source = sessionNotes) {
+  const lesson = source.get(name);
   if (!lesson) return '';
   const {parts,drills,extra} = lesson;
   const notes = parts.map(part => {
@@ -1133,9 +1158,9 @@ function studyDetails(name) {
     return `<p dir="auto" ${/^[آ-ی]/.test(part) ? 'lang="fa"' : ''}>${esc(part)}</p>`;
   }).join('');
   const practice = drills.map(([q,a])=>`<details class="study-question"><summary dir="auto">${esc(q)}</summary><p lang="en">${esc(a)}</p></details>`).join('');
-  return `<details class="phrases study-notes"><summary>${studyLabel} · Examples and notes</summary>
+  return `<details class="phrases study-notes"><summary>${lesson.label} · Examples and notes</summary>
     ${extra ? `<p>${esc(extra[0])}</p><p dir="rtl" lang="fa">${esc(extra[1])}</p>${renderExample(extra[2],false)}` : ''}
-    ${notes}</details>${practice ? `<section class="study-notes"><h4>${drills[0][0].startsWith('If ') ? 'Rewrite using inversion' : 'Translate into English'} · Select a prompt to check your answer</h4>${practice}</section>` : ''}`;
+    ${notes}</details>${practice ? `<section class="study-notes"><h4>${source === practiceNotes ? 'Active recall' : drills[0][0].startsWith('If ') ? 'Rewrite using inversion' : 'Translate into English'} · Select a prompt to check your answer</h4>${practice}</section>` : ''}`;
 }
 
 function grammarEntry([name, fa, note, source]) {
@@ -1150,6 +1175,7 @@ function grammarEntry([name, fa, note, source]) {
       ${exampleHTML('', false, writing.sample)}` : ''}
     ${found.filter(x => x[1] !== writing?.sample[1]).map(x => exampleHTML('', false, x)).join('')}
     ${studyDetails(name)}
+    ${studyDetails(name,practiceNotes)}
   </article>`;
 }
 

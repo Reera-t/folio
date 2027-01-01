@@ -16,7 +16,7 @@ const ctx = vm.createContext({
   window:{addEventListener(){}}
 });
 const lib=read('library.js'), sync=read('sync.js');
-vm.runInContext(['glossary.js','examples.js','extras.js','pron.js','writing.js','grammar-study.js'].map(read).join('\n') +
+vm.runInContext(['glossary.js','examples.js','extras.js','pron.js','writing.js','grammar-study.js','project-study.js'].map(read).join('\n') +
   lib.slice(0,lib.indexOf('/* ---------- Highlight')) +
   lib.slice(lib.indexOf('async function lookupJSON'),lib.indexOf('/* ---------- Back to top')) +
   lib.slice(lib.indexOf('function speakButton'),lib.indexOf('let audio =')) +
@@ -62,7 +62,7 @@ vm.runInContext(`
   assert.equal(fields.count.textContent,'21 results');
   scope.value='1';
   searchLibrary();
-  assert.equal(fields.count.textContent,'9 results');
+  assert.equal(fields.count.textContent,'10 results');
   scope.value='0';
   filter.value='Fresh';
   fields.query.value='';

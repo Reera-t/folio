@@ -34,7 +34,7 @@ const context = vm.createContext({
   svg:String,icon:String, $:()=>null,
   document:{querySelector:()=>null,querySelectorAll:()=>[]}, esc:String, save(){}, toast(){}, starterRows:vm.runInNewContext(html.match(/const seed = (\[[\s\S]*?\n\]);/)[1]),seed:[], db:{cards:[],words:[]}
 });
-const scripts = ['glossary.js','examples.js','extras.js','pron.js','writing.js','grammar-study.js'].map(read).join('\n') +
+const scripts = ['glossary.js','examples.js','extras.js','pron.js','writing.js','grammar-study.js','project-study.js'].map(read).join('\n') +
   '\n' + library.slice(0,library.indexOf('/* ---------- Highlight')) +
   '\n' + library.slice(library.indexOf('async function lookupJSON'),library.indexOf('/* ---------- Back to top')) +
   '\n' + library.slice(library.indexOf('const TTS ='));
@@ -49,7 +49,7 @@ vm.runInContext(`(async()=>{
   assert(containsTerm('What does that imply?', 'imply'));
   assert(vocab.every(v=>v.ex?.[1] && persianText(v.ex[2])));
   const make = w=>({q:'Word',w,a:'',e:'',auto:true,fa:''});
-  assert.equal(singleCatalog.size,453);
+  assert.equal(singleCatalog.size,475);
   setOffline(true);
   for (const [key,lesson] of singleCatalog) {
     const row = await enrichWord(make(key));
@@ -87,7 +87,7 @@ vm.runInContext(`(async()=>{
   }
   assert.equal(writingTerms.size,21);
   assert.equal(writingRules.size,9);
-  assert.equal(grammar.length,67);
+  assert.equal(grammar.length,78);
   assert.equal(sessionNotes.size,28);
   assert.equal(sessionTerms.length,102);
   assert.equal(sessionRules.flatMap(row=>row[6]).length,19);
@@ -117,7 +117,26 @@ vm.runInContext(`(async()=>{
     for (const text of [row.origin,row.fa,row.note,...row.sample.slice(1)]) assert(text && html.includes(text),name);
   }
   const folded = allVocab();
-  assert.equal(folded.length,830);
+  assert.equal(folded.length,939);
+  assert.equal(alternatives.size,30);
+  assert.equal(practiceNotes.size,13);
+  assert.equal(new Set(grammar.map(g=>g[0])).size,grammar.length);
+  for (const [word,gloss,pairs] of exampleSets) {
+    const matches = folded.filter(v=>v.originalKey===vocabKey(word));
+    assert.equal(matches.length,1,word);
+    const html = vocabEntry(matches[0]);
+    assert(html.includes(gloss),word);
+    assert.equal(new Set(pairs.map(([en])=>en)).size,pairs.length);
+    for (const [en,fa] of pairs) {
+      assert(persianText(fa) && html.includes(en),word+' '+en);
+      assert.equal(html.split(en).length,2,en);
+    }
+  }
+  for (const [name,,,,,,drills] of practiceRules) {
+    const html = grammarEntry(grammar.find(g=>g[0]===name));
+    assert(html.includes('Practice · Examples and notes'),name);
+    for (const [q,a] of drills) assert(html.includes(q) && html.includes(a),q);
+  }
   assert.equal(new Set(folded.map(v=>vocabKey(v.w))).size,folded.length);
   for (const source of vocab) {
     const entry = folded.find(x=>vocabKey(x.w)===vocabKey(source.w));
@@ -131,7 +150,7 @@ vm.runInContext(`(async()=>{
     assert(vocabEntry(entry).includes(source.ex[2]), source.w);
   }
   const audit = expressionAudit();
-  assert.equal(audit.total,854);
+  assert.equal(audit.total,913);
   assert.deepEqual(audit.issues,[]);
   const htmlAll = allVocab().map(vocabEntry).join(' ');
   const oldDeck = {words:[],cards:[]};
@@ -159,8 +178,8 @@ vm.runInContext(`(async()=>{
     const [a,fa] = manualMeanings.get(w);
     expressions.push(wordFields({w,note:a,fa,ex:knownExample(w)}));
   }
-  assert.equal(expressions.length,858);
-  assert.equal(new Set(expressions.map(item => item.e)).size,858);
+  assert.equal(expressions.length,917);
+  assert.equal(new Set(expressions.map(item => item.e)).size,917);
   const legacyCards = {words:[],cards:[]};
   for (const {w,a,fa,e,eFa} of expressions) {
     assert(a && persianText(fa) && e && persianText(eFa) && ipaFor(w),w);
@@ -180,7 +199,7 @@ vm.runInContext(`(async()=>{
   }
   const customExpression = {w:'Peek at something',q:'Expression',edited:true,a:'My own wording',e:'My own example.'};
   assert(!repairVocabulary({words:[],cards:[customExpression]}));
-  console.log('858 distinct bilingual expression examples, existing card upgrades and edit preservation passed');
+  console.log('917 distinct bilingual expression examples, existing card upgrades and edit preservation passed');
   const originalWords = db.words;
   db.words = [...reviewed].slice(0, 33).map(([w, [,e,eFa]]) => ({w,e,eFa}));
   for (const item of allVocab()) {
@@ -197,7 +216,7 @@ vm.runInContext(`(async()=>{
       assert.equal(speechSynthesis.last.text, spoken);
     }
   }
-  assert.equal(allVocab().filter(v => v.w.includes(' ')).length, 482);
+  assert.equal(allVocab().filter(v => v.w.includes(' ')).length, 541);
   assert.equal(speechText('Lead to + noun/gerund'), 'leed to noun or gerund');
   assert.equal(speechText('Articulate'), 'to articulate');
   speechSynthesis.getVoices = () => [{lang:'en-GB',name:'Daniel'}];
@@ -213,7 +232,7 @@ vm.runInContext(`(async()=>{
   db.cards = db.words.map(m => ({...m,b:3,d:'2030-01-01'}));
   assert(repairVocabulary(db));
   assert(!repairVocabulary(db));
-  assert.equal(allVocab().length,866);
+  assert.equal(allVocab().length,947);
   assert.equal(contextualGlosses.size,replacedGlosses.size);
   assert.equal(vocab.find(v=>v.w==='Gut').fa.includes('شهودی'),true);
   for (const entry of db.words) {
@@ -235,7 +254,7 @@ vm.runInContext(`(async()=>{
     assert(lookup.fa===wordRecord(w).fa && lookup.eFa && lookup.ipa && !lookup.issue);
   }
   setOffline(false);
-  console.log('866 entries including 36 personal meanings passed');
+  console.log('947 entries including 36 personal meanings passed');
   db.cards = [];
   db.words = originalWords;
   const failed = {...make('expose to'),issue:'No dictionary entry.',ipaTried:true};
