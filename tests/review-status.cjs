@@ -59,6 +59,18 @@ vm.runInContext(`
   assert(!isReviewed('Later'));
   assert(isReviewed('EARLIER'));
   assert.equal(allVocab()[0].w,'Later');
+  const order = name => filterVocab(allVocab(),name).slice(0,2).map(x=>x.w);
+  db.cards[0].addedAt=2000000000000;
+  assert.deepEqual(order('All'),['Earlier','Later']);
+  assert.equal(order('Fresh')[0],'Later');
+  db.cards.push({q:'Word',w:'Later',b:1,addedAt:2100000000000});
+  setReviewed('Later',true);
+  db.cards[0].reviewedAt=2200000000000;
+  assert.deepEqual(order('Reviewed'),['Later','Earlier']);
+  db.cards[0].membershipAt=2300000000000;
+  for (const name of ['All','Reviewed']) assert.deepEqual(order(name),['Earlier','Later']);
+  db.cards.pop();
+  delete db.reviewStatus.later;
   fields.query.value='later';
   searchLibrary();
   assert(fields.results.innerHTML.includes('Move to Leitner: Later'));

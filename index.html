@@ -67,7 +67,7 @@
 <script src="pron.js?v=ipa1"></script>
 <script src="extras.js?v=grammar1"></script>
 <script src="writing.js?v=3"></script>
-<script src="library.js?v=sync3"></script>
+<script src="library.js?v=order4"></script>
 <script src="sync.js?v=sync3"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -361,7 +361,7 @@ function review() {
     c.reviewedAt = Math.max(Date.now(), (c.reviewedAt || 0)+1);
     c.b = ok ? Math.min(5, c.b + 1) : 1;
     c.d = date([1, 3, 7, 14, 30][c.b - 1]);
-    if (['Word', 'Expression'].includes(c.q)) setReviewed(c.w, true);
+    if (['Word', 'Expression'].includes(c.q) && !isReviewed(c.w)) setReviewed(c.w, true);
     recordReview(daily());
     save(); show(); review();
   };

@@ -638,7 +638,24 @@ function changeReviewStatus(button) {
 }
 const reviewFilters = ['Fresh', 'Reviewed', 'All'];
 function filterVocab(entries, filter) {
-  return filter === 'All' ? entries : entries.filter(v => isReviewed(v.w) === (filter === 'Reviewed'));
+  if (filter === 'Fresh') return entries.filter(v => !isReviewed(v.w));
+  // A quiz changes reviewedAt and the due date, but not when a card joined Leitner.
+  const joined = new Map();
+  for (const card of activeCards()) {
+    if (!['Word','Expression'].includes(card.q)) continue;
+    const key = vocabKey(card.w);
+    joined.set(key, Math.max(joined.get(key) || 0, card.membershipAt || 0, card.addedAt || 0));
+  }
+  const rows = [];
+  for (const v of entries) {
+    const status = reviewFor(v.w);
+    if (filter === 'Reviewed' && !status?.done) continue;
+    const added = Math.max(v.addedAt || 0, ...(v.variants || []).map(x => x.addedAt || 0));
+    const enrolled = status?.done ? joined.get(vocabKey(v.w)) || status.at : 0;
+    rows.push({v, time:Math.max(added, enrolled || 0)});
+  }
+  // Stable sort keeps the original batch order for undated entries.
+  return rows.sort((a,b) => b.time - a.time).map(row => row.v);
 }
 function vocabularyResults(matches) {
   const entries = allVocab().filter(matches);
