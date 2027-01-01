@@ -1092,6 +1092,3 @@ main { max-width: 920px; margin: 0 auto; padding-inline: 24px; }
 .study-question { padding-block: .65em; border-top: 1px solid var(--line); }
 .study-question summary { cursor: pointer; color: var(--ink); }
 .study-notes [dir="rtl"], .study-question summary:dir(rtl), .study-table :dir(rtl) { font-family: Vazirmatn, sans-serif; }
-#study-filter { margin-block: .5rem; }
-#study-filter[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-#study-filter[aria-pressed="true"]::before { content: "✓ "; }

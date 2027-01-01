@@ -102,7 +102,7 @@ vm.runInContext(`(async()=>{
     const matches = allVocab().filter(v=>normaliseTerm(v.w)===key);
     assert.equal(matches.length,1,key);
     const rendered = vocabEntry(matches[0]);
-    for (const field of [fa,ipa,note,en,tr,studyLabel]) assert(rendered.includes(field),key);
+    for (const field of [fa,ipa,note,en,tr]) assert(rendered.includes(field),key);
   }
   for (const [key, source] of writingTerms) {
     const matches = vocab.filter(v => normaliseTerm(v.w) === key);
