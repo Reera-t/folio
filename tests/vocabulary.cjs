@@ -99,6 +99,22 @@ vm.runInContext(`(async()=>{
     const entry = folded.find(v=>vocabKey(v.w)===vocabKey(source.w));
     assert(vocabEntry(entry).includes(source.ex[2]), source.w);
   }
+  const audit = expressionAudit();
+  assert.equal(audit.total,780);
+  assert.deepEqual(audit.issues,[]);
+  const htmlAll = allVocab().map(vocabEntry).join(' ');
+  const oldDeck = {words:[],cards:[]};
+  for (const [key,row] of expressionCatalog) {
+    const f = wordFields(row);
+    assert(f.a && f.e && persianText(f.fa) && persianText(f.eFa),key);
+    assert(/^[/][^/<>]+[/]$/.test(ipaFor(key)),key);
+    assert(speechText(row.w),key);
+    oldDeck.cards.push({w:row.w,q:'Expression',a:row.fa,b:4,d:'2030-01-01'});
+    for (const value of [f.a,ipaFor(key),f.e,f.eFa]) assert(htmlAll.includes(value),key+' '+value);
+  }
+  repairVocabulary(oldDeck);
+  assert(!repairVocabulary(oldDeck));
+  for(const card of oldDeck.cards) assert(card.b===4 && card.d==='2030-01-01' && card.ipa && card.fa && card.eFa && /[a-z]/i.test(card.a),card.w);
   const originalWords = db.words;
   db.words = [...reviewed].slice(0, 33).map(([w, [,e,eFa]]) => ({w,e,eFa}));
   for (const item of allVocab()) {

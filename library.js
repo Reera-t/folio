@@ -368,7 +368,7 @@ function repairVocabulary(data) {
       row.a = 'به کسی انگیزهٔ ادامه دادن بخشیدن';
       changed = true;
     }
-    if (lessonKeys.has(key) && !row.ipa) {
+    if ((lessonKeys.has(key) || expressionCatalog.has(key)) && !row.ipa) {
       row.ipa = manualMeanings.get(key)[2];
       changed = true;
     }
@@ -405,24 +405,31 @@ function repairVocabulary(data) {
     changed = true;
   }
   for (const card of data.cards) {
-    if (card.edited) continue;
+    if (card.edited || (card.q && !['Word','Expression'].includes(card.q))) continue;
     const key = normaliseTerm(card.w);
-    const item = knownExample(card.w);
+    const model = ieltsExamples.get(key);
+    const originalItem = knownExample(card.w);
+    const item = model && expressionCatalog.has(key) && !card.customExampleFa && !sameSentence(model[0],card.pickedFrom) &&
+      (!card.e || card.e === originalItem?.[1] || card.e === model[0]) ? [originalItem?.[0] || 'New',...model] : originalItem;
     if (!item || sameSentence(item[1],card.pickedFrom)) continue;
     const original = originals.get(key);
     const starter = seed.some(([, w, , e]) => w === card.w && e === card.e);
-    if (card.e && card.e !== item[1] && card.e !== original?.e && !starter) continue;
+    if (card.e && card.e !== item[1] && card.e !== originalItem?.[1] && card.e !== original?.e && !starter) continue;
     const replaced = replacedGlosses.get(key);
     if (replaced && card.a === replaced[0]) {
       card.a = replaced[1];
       changed = true;
     }
-    const sense = studySense(key, item[1])?.sense;
+    const sense = studySense(key, originalItem?.[1])?.sense;
     if (sense && (!card.a || card.a === original?.a || card.a === original?.fa || card.a === 'به خوبی در ذهن بسنجید')) {
       const answer = sense[card.a && card.a === original?.fa ? 1 : 0];
       if (card.a !== answer) { card.a = answer; changed = true; }
     }
-    if (lessonKeys.has(key) && sense) {
+    if ((lessonKeys.has(key) || expressionCatalog.has(key)) && sense) {
+      if (card.a === sense[1] || card.a === expressionCatalog.get(key)?.fa) {
+        card.a = sense[0];
+        changed = true;
+      }
       for (const [field,value] of [['fa',sense[1]],['ipa',sense[2]]]) {
         if (!card[field]) { card[field] = value; changed = true; }
       }
@@ -538,6 +545,10 @@ function foldVocabulary(rows) {
         if (!members.some(v => v.w === variant.w && !v.mine)) addVariant(variant);
       }
     }
+    for (const alias of item.also) {
+      const row = expressionCatalog.get(normaliseTerm(alias));
+      if (row && !groups.has(vocabKey(alias)) && !related.has(vocabKey(alias))) addVariant(row);
+    }
     item.phrases = [...related].filter(([k]) => (groupedGlossary.get(k)?.length || 0) <= 1).map(([,pair]) => pair);
     return item;
   });
@@ -548,6 +559,36 @@ for (const [w, fa, ex] of [...glossary.map(([w, fa]) => [w, fa, examples.get(w)]
   const key = vocabKey(w);
   if (!groupedGlossary.has(key)) groupedGlossary.set(key, []);
   groupedGlossary.get(key).push({ w, fa, ex });
+}
+
+// Also index the expressions nested under other headwords. Preserve the
+// existing example and its matching translation as one unit.
+const expressionCatalog = new Map();
+for (const v of [...vocab, ...Array.from(groupedGlossary.values()).flat()]) {
+  const key = normaliseTerm(v.w);
+  const note = expressionGlosses.get(key);
+  if (!note) continue;
+  v.note ||= note;
+  if (expressionCatalog.has(key)) continue;
+  expressionCatalog.set(key,v);
+  if (!lessonKeys.has(key)) {
+    byTerm.set(key,v.ex);
+    manualMeanings.set(key,[note,v.fa,PRON[key]]);
+  }
+}
+
+// This synonym was attached to a secondary heading lost during grouping.
+const tremendous = vocab.find(v => v.w === 'Tremendous');
+const pressure = expressionCatalog.get('tremendous pressure');
+if (!tremendous.phrases.some(([w]) => w === pressure.w)) tremendous.phrases.push([pressure.w,pressure.fa]);
+
+function relatedExpression(w,fa) {
+  const v = expressionCatalog.get(normaliseTerm(w));
+  fa = v?.fa || fa;
+  const ipa = ipaFor(w);
+  return `<li><strong dir="auto">${esc(w)}</strong> ${ipa ? `<span class="ipa">${esc(ipa)}</span>` : ''}${speakButton(w)}
+    ${fa ? `<span lang="fa" dir="rtl">${esc(fa)}</span>` : ''}
+    ${v ? `<p class="answer">${esc(v.note)}</p>${exampleHTML(w,false,v.ex)}` : ''}</li>`;
 }
 
 function variantHTML(item) {
@@ -732,6 +773,7 @@ function library() {
 }
 
 function refreshCounts() {
+  renderLookupReport();
   scopes.forEach(([, count], i) => { const el = document.querySelector(`[data-n="${i}"]`); if (el) el.textContent = nf.format(count()); });
 }
 
@@ -740,6 +782,7 @@ function searchLibrary(offset = 0) {
   const level = $('filterLevel').value;
   pageOffset = offset;
   $('vocab-filters').hidden = scope !== 0;
+  if ($('lookup-report')) $('lookup-report').hidden = scope !== 0 && scope !== 2;
   if ($('writing-sync')) {
     $('writing-sync').hidden = scope !== 3;
     if (scope === 3) updateSyncUI();
@@ -844,7 +887,7 @@ function vocabEntry(v) {
     ${v.unverifiedMeaning ? '<small>Automatic lookup · Check meaning in context</small>' : ''}
     ${v.note ? `<p class="answer">${esc(v.note)}</p>` : v.mine && !v.edited ? '<p class="answer">Waiting for an update</p>' : ''}
     ${v.also.length ? `<p class="also">Also: ${esc(v.also.join(', '))}</p>` : ''}
-    ${v.phrases.length ? `<details class="phrases"><summary>${v.phrases.length} related phrase${v.phrases.length === 1 ? '' : 's'}</summary><ul>${v.phrases.map(([w, fa]) => `<li><span dir="auto">${esc(w)}</span>${fa ? `<span lang="fa" dir="rtl">${esc(fa)}</span>` : ''}</li>`).join('')}</ul></details>` : ''}
+    ${v.phrases.length ? `<details class="phrases"><summary>${v.phrases.length} related phrase${v.phrases.length === 1 ? '' : 's'}</summary><ul>${v.phrases.map(([w, fa]) => relatedExpression(w,fa)).join('')}</ul></details>` : ''}
     ${v.ex ? v.edited ? renderExample(v.ex,false) : exampleHTML(v.w, false, v.ex) : ''}
     ${writingTermHTML(v)}
     ${variantHTML(v)}
@@ -1166,17 +1209,47 @@ function acceptSpelling(button) {
   queueWord(corrected);
 }
 
+function expressionAudit() {
+  const rows = new Map(expressionCatalog);
+  for (const v of allVocab()) {
+    if (v.edited) rows.delete(v.originalKey);
+    if (v.w.includes(' ')) rows.set(normaliseTerm(v.w),v);
+  }
+  for (const c of activeCards()) {
+    const key = normaliseTerm(c.w);
+    if (c.q === 'Expression' && !rows.has(key))
+      rows.set(key,{w:c.w,note:c.a,fa:c.fa,ex:['New',c.e,c.eFa]});
+  }
+  const issues = [];
+  for (const [key,v] of rows) {
+    const {a,fa,e,eFa} = wordFields(v);
+    const missing = [];
+    if (!/[a-z]/i.test(a)) missing.push('English meaning');
+    if (!persianText(fa)) missing.push('Persian meaning');
+    if (!ipaFor(key)) missing.push('IPA');
+    if (!e) missing.push('example');
+    if (!persianText(eFa)) missing.push('Persian example');
+    if (missing.length || v.unverifiedMeaning)
+      issues.push({w:v.w, reason:missing.length ? 'Missing '+missing.join(', ') : 'Check automatic translation'});
+  }
+  return {total:rows.size,issues};
+}
+
 function renderLookupReport() {
   const report = $('lookup-report');
   if (!report) return;
-  const failures = myWords().filter(m => m.issue);
+  const failures = myWords().filter(m => m.issue && !db.vocabEdits?.[vocabKey(m.w)]);
+  const {total,issues} = expressionAudit();
+  const audit = `<details class="phrases"><summary>Expression check · ${total} forms · ${issues.length} to check</summary>
+    ${issues.length ? `<ul>${issues.map(x=>`<li>${esc(x.w)} — ${esc(x.reason)}</li>`).join('')}</ul>` :
+    '<p>English and Persian meanings, IPA and bilingual examples are present. This checks completeness only.</p>'}</details>`;
   report.innerHTML = failures.length ? `
     <section class="panel lookup-errors">
       <h3>Incomplete words (${failures.length})</h3>
       <ul>${failures.map(({w: word, issue: reason, suggestion}) =>
         `<li><strong dir="auto">${esc(word)}</strong> — ${esc(reason)} ${suggestion ? `<button type="button" class="btn btn-quiet btn-sm" data-word="${attr(word)}" onclick="acceptSpelling(this)" ${updatingWords ? 'disabled' : ''}>Use ${esc(suggestion)}</button>` : ''}</li>`).join('')}</ul>
       <button class="btn btn-primary" type="button" onclick="updateWords(true)" ${updatingWords ? 'disabled' : ''}>Retry failed words</button>
-    </section>` : '';
+    </section>` + audit : audit;
 }
 
 const needsUpdate = m => !m.a || (!m.ipa && (!m.ipaTried || (m.w.includes(' ') && !PRON[normaliseTerm(m.w)]))) || (m.auto && (!m.e || !m.eFa || !m.fa));
