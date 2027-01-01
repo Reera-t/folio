@@ -9,9 +9,12 @@ them between devices.
 
 ## Automatic sync
 
-Progress → Sync connects a private GitHub Gist. Create a GitHub personal access token with only
+Progress → Sync connects a secret GitHub Gist (anyone with its link can read it). Create a GitHub personal access token with only
 the `gist` scope and paste it once on each device. The token stays in that browser's localStorage
-and is never committed to this repository. Words, cards and history then sync automatically,
-including edits and deletions.
+and is never committed to this repository. Words, cards, history, writing drafts and completion marks then sync automatically.
+Use the same GitHub account on each device. Open Folio on each device to import older drafts.
+Writing tasks sync separately. The newest change to each field wins, including clearing a draft
+or unchecking a task. Divergent drafts can be found under Other saved version. Backups include writing.
+GitHub retains Gist revisions, so clearing a field does not erase earlier versions from GitHub.
 
 Live at https://reera-t.github.io/folio/

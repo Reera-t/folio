@@ -465,6 +465,7 @@ function library() {
     </div>
     <small class="muted">Newest first</small>
   </div>
+  <div id="writing-sync" hidden><button type="button" class="btn btn-quiet btn-sm" onclick="syncDialog()">Writing sync</button> <small class="muted" id="writing-sync-state" role="status"></small></div>
   <div id="results" class="results"></div>`;
   searchLibrary();
   renderLookupReport();
@@ -479,6 +480,10 @@ function searchLibrary(offset = 0) {
   const level = $('filterLevel').value;
   pageOffset = offset;
   $('vocab-filters').hidden = scope !== 0;
+  if ($('writing-sync')) {
+    $('writing-sync').hidden = scope !== 5;
+    if (scope === 5) updateSyncUI();
+  }
   $('filterLevel').hidden = scope === 1 || scope === 2 || scope >= 4;
   // Match English prefixes at word boundaries, including in sample sentences.
   const query = normaliseTerm(term);
@@ -512,7 +517,7 @@ function searchLibrary(offset = 0) {
     : `<div class="pager"><span class="pginfo">${nf.format(list.length)} result${list.length === 1 ? '' : 's'}</span></div>`;
   // Background vocabulary sync must not replace a focused writing draft.
   const results = $('results');
-  if (scope === 5 && results.dataset?.writingQuery === query) return;
+  if (scope === 5 && results.dataset?.writingQuery === query) return refreshWriting();
   if (results.dataset) {
     if (scope === 5) results.dataset.writingQuery = query;
     else delete results.dataset.writingQuery;

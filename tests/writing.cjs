@@ -2,8 +2,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const storage = new Map();
-const ctx = vm.createContext({assert,console,esc:String,localStorage:{
-  getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)
+const ctx = vm.createContext({assert,console,esc:String,db:{},save(){},document:{getElementById:()=>null},localStorage:{
+  removeItem:k=>storage.delete(k),getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)
 }});
 vm.runInContext(fs.readFileSync('writing.js','utf8')+`
 assert.equal(new Set(writingPractices.map(w=>w.id)).size,3);

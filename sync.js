@@ -82,6 +82,7 @@ async function fetchRemote() {
   if (!gist) return null;
   localStorage.setItem(SYNC.gistKey, gist.id);
   const { data, etag } = await gistAPI('/gists/' + gist.id);
+  if (data.public) throw new Error('Sync stopped. Choose a secret Gist to protect your drafts.');
   const file = data.files[SYNC.file];
   let payload = null;
   if (file) {
@@ -89,7 +90,9 @@ async function fetchRemote() {
     if (file.truncated && file.raw_url) text = await (await fetch(file.raw_url)).text();
     try { payload = JSON.parse(text); } catch { payload = null; }
   }
-  return { id: gist.id, etag, payload: payload?.db ? payload : null };
+  if (!payload?.db) throw new Error('Could not read folio.json. Sync stopped to protect existing data.');
+  // Only strong entity tags support If-Match.
+  return { id: gist.id, etag: etag.startsWith('W/') ? '' : etag, payload };
 }
 
 /* Merge local changes with remote changes since the last common snapshot. */
@@ -163,6 +166,7 @@ function mergePayload(base, remote, localData, firstSync) {
   // Level is last-write-wins using the time it changed.
   if (localData.level !== baseDb.level) syncStore.levelTime = now;
   if ((remote?.levelTime || 0) > syncStore.levelTime && remoteDb?.level) merged.level = remoteDb.level;
+  merged.writing = mergeWriting(firstSync ? {} : baseDb.writing, localData.writing, remoteDb?.writing);
   merged.reviewStatus = mergeReviewStatus(baseDb.reviewStatus, remoteDb?.reviewStatus, localData.reviewStatus);
   importPastReviews(merged);
   repairVocabulary(merged);
@@ -177,6 +181,10 @@ function samePayload(a, b) {
 function updateSyncUI() {
   const el = $('sync-state');
   if (el) el.textContent = SYNC.error || (SYNC.busy ? 'Syncing…' : SYNC.lastSync ? `Synced ${new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(SYNC.lastSync)}` : syncConnected() ? 'Not synced yet' : 'Sync is off');
+  const writing = $('writing-sync-state');
+  if (writing) writing.textContent = !syncConnected() ? 'Saved on this device · Sync is off'
+    : SYNC.error || (SYNC.busy ? 'Syncing…' : queueSync.timer || SYNC.queued ? 'Waiting to sync…'
+    : SYNC.lastSync ? 'Synced at ' + new Date(SYNC.lastSync).toLocaleTimeString() : 'Waiting to sync…');
   const status = $('sync-status');
   if (status) status.textContent = SYNC.error || (SYNC.busy ? 'Syncing…' : SYNC.lastSync ? `Last synced ${new Date(SYNC.lastSync).toLocaleString('en-GB')}` : syncConnected() ? 'Connected, not synced yet.' : '');
 }
@@ -184,7 +192,8 @@ function updateSyncUI() {
 function queueSync() {
   if (!syncConnected()) return;
   clearTimeout(queueSync.timer);
-  queueSync.timer = setTimeout(() => syncNow(), 1600);
+  queueSync.timer = setTimeout(() => { queueSync.timer = null; syncNow(); }, 1600);
+  updateSyncUI();
 }
 
 async function syncNow({ manual = false } = {}) {
@@ -197,35 +206,42 @@ async function syncNow({ manual = false } = {}) {
     let remote = await fetchRemote();
     const firstSync = !syncStore.base;
     const base = syncStore.base || remote?.payload || null;
+    let beforeUpload = clone(db.writing || {});
     const merged = mergePayload(base, remote?.payload || null, db, firstSync);
     let id = remote?.id;
     if (!remote || !samePayload(merged, remote.payload)) {
       const body = JSON.stringify({ description: SYNC.description, public: false, files: { [SYNC.file]: { content: JSON.stringify(merged, null, 2) } } });
       try {
         const result = id
-          ? await gistAPI('/gists/' + id, { method: 'PATCH', body })
+          ? await gistAPI('/gists/' + id, { method: 'PATCH', headers: remote.etag ? { 'If-Match': remote.etag } : {}, body })
           : await gistAPI('/gists', { method: 'POST', body });
         id = result.data.id;
       } catch (e) {
         if (e.status === 412) {
           // Another device wrote between our read and write: fetch and merge once more.
           remote = await fetchRemote();
+          beforeUpload = clone(db.writing || {});
           const retry = mergePayload(syncStore.base || remote?.payload || null, remote?.payload || null, db, !syncStore.base);
-          const result = await gistAPI('/gists/' + remote.id, { method: 'PATCH', body: JSON.stringify({ files: { [SYNC.file]: { content: JSON.stringify(retry, null, 2) } } }) });
+          const result = await gistAPI('/gists/' + remote.id, { method: 'PATCH', headers: remote.etag ? { 'If-Match': remote.etag } : {}, body: JSON.stringify({ files: { [SYNC.file]: { content: JSON.stringify(retry, null, 2) } } }) });
           Object.assign(merged, retry);
           id = result.data.id;
         } else throw e;
       }
     }
     localStorage.setItem(SYNC.gistKey, id);
-    db = merged.db;
+    // Preserve edits made while the upload was in flight. The sync base must
+    // remain the exact snapshot sent to GitHub until the next upload.
+    const writing = mergeWriting(beforeUpload, db.writing, merged.db.writing);
+    if (JSON.stringify(writing) !== JSON.stringify(merged.db.writing)) SYNC.queued = true;
+    db = { ...merged.db, writing };
     localStorage.setItem('folio1', JSON.stringify(db)); // no save(), so this does not queue another sync
     syncStore.base = clone(merged);
     syncStore.levelTime = merged.levelTime;
     saveSyncStore();
     SYNC.lastSync = Date.now();
     SYNC.error = '';
-    if (manual) toast('Synced with your private GitHub Gist');
+    refreshWriting();
+    if (manual) toast('Synced with your secret GitHub Gist');
     if (!$('modal').open) {
       if (tab === 1 && $('query')) { searchLibrary(pageOffset); refreshCounts(); }
       else if (tab !== 1) show(tab, false);
@@ -276,13 +292,13 @@ function syncDialog() {
   const connected = syncConnected(), gist = localStorage.getItem(SYNC.gistKey);
   pop('Sync', `<div class="dialog-body form sync-panel">
     ${connected ? `
-      <p class="body">Your words, cards and history sync automatically through a private GitHub Gist. Only you can see it.</p>
+      <p class="body">Your words, cards, history, writing drafts and exercise progress sync automatically through a secret GitHub Gist. Anyone with its link can read it, including previous revisions.</p>
       <div class="actions">
         <button type="button" class="btn btn-primary" onclick="syncNow({manual:true})">${svg('cloud')}Sync now</button>
-        ${gist ? `<a class="btn btn-quiet" href="https://gist.github.com/${gist}" target="_blank" rel="noopener">Open private Gist ${icon('external', 'icon-sm')}</a>` : ''}
+        ${gist ? `<a class="btn btn-quiet" href="https://gist.github.com/${gist}" target="_blank" rel="noopener">Open secret Gist ${icon('external', 'icon-sm')}</a>` : ''}
         <button type="button" class="btn btn-danger" onclick="disconnectSync()">Disconnect this device</button>
       </div>` : `
-      <p class="body">Folio saves data in each browser. Connect a private GitHub Gist to keep your words, cards and history in sync on every device.</p>
+      <p class="body">Folio saves data in each browser. Connect a secret GitHub Gist (readable by anyone with its link) to keep your words, cards, history, writing drafts and exercise progress in sync on every device.</p>
       <ol class="sync-help">
         <li><a href="https://github.com/settings/tokens/new?scopes=gist&description=Folio%20sync" target="_blank" rel="noopener">Create a GitHub token with only the gist scope</a>.</li>
         <li>Paste it here on each device. It stays in that browser and is never added to the Folio repository.</li>
@@ -295,6 +311,13 @@ function syncDialog() {
 }
 
 function initSync() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && queueSync.timer) {
+      clearTimeout(queueSync.timer);
+      queueSync.timer = null;
+      syncNow();
+    }
+  });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
   addEventListener('online', () => syncNow());
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);

@@ -93,17 +93,118 @@ const writingPractices = [
 
 const writingCount = value => value.trim().split(/\s+/).filter(Boolean).length;
 const writingSentences = lesson => lesson.paragraphs.flatMap(([en]) => en.split(/(?<=[.!?])\s+/));
-function writingField(key, label, rows = 3) {
-  const draft = localStorage.getItem('folio-writing-' + key) || '';
-  return `<label class="writing-field">${esc(label)}
-    <textarea rows="${rows}" lang="en" data-draft="${key}" oninput="saveWriting(this)">${esc(draft)}</textarea>
-    <small class="muted">${writingCount(draft)} words · ${draft ? 'Saved' : 'Autosaves'} on this device</small></label>`;
+function writingKeys(lesson) {
+  return [...writingSentences(lesson).map((_,i) => 'recall-' + i), 'transfer', 'adapt', 'essay']
+    .map(part => lesson.id + '-' + part);
 }
+
+// Drafts and completion marks are independent edits. Empty text and false are
+// explicit changes, so clearing a field offline survives a later merge.
+function mergeWriting(base = {}, local = {}, remote = {}) {
+  const result = {};
+  for (const key of [...new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)])].sort()) {
+    if (!/^[a-z0-9]+-(?:recall-\d+|adapt|transfer|essay)(?:-done)?$/.test(key)) continue;
+    const old = base[key], a = local[key] ?? old, b = remote[key] ?? old;
+    const valid = x => x && typeof x.value === (key.endsWith('-done') ? 'boolean' : 'string') && Number.isFinite(x.at);
+    const [winner, other] = [a,b].filter(valid).sort((x,y) =>
+      y.at - x.at || (x.value === y.value ? 0 : x.value > y.value ? -1 : 1));
+    if (!winner) continue;
+    const row = { value: winner.value, at: winner.at };
+    if (typeof row.value === 'string') {
+      const copies = new Set([a,b].flatMap(x => Array.isArray(x?.copies) ? x.copies.filter(t => typeof t === 'string') : []));
+      if (other?.value && other.value !== old?.value && winner.value !== old?.value &&
+          typeof other.value === 'string' && !winner.value.startsWith(other.value)) copies.add(other.value);
+      copies.delete(row.value);
+      if (copies.size) row.copies = [...copies].sort();
+    }
+    result[key] = row;
+  }
+  return result;
+}
+
+function migrateWriting() {
+  const legacy = {};
+  for (const key of writingPractices.flatMap(writingKeys)) {
+    const value = localStorage.getItem('folio-writing-' + key);
+    if (value) legacy[key] = { value, at: 1 };
+  }
+  if (!Object.keys(legacy).length) return;
+  db.writing = mergeWriting({}, db.writing, legacy);
+  try { save(); }
+  catch { toast('Older drafts still on this device. Free up space and reload to migrate them.'); return; }
+  for (const key of Object.keys(legacy)) localStorage.removeItem('folio-writing-' + key);
+}
+
+function writingProgress(lesson) {
+  const keys = writingKeys(lesson);
+  const done = keys.filter(k => db.writing?.[k+'-done']?.value).length;
+  const started = keys.filter(k => !db.writing?.[k+'-done']?.value && db.writing?.[k]?.value?.trim()).length;
+  return `${done} of ${keys.length} complete · ${started} in progress`;
+}
+
+function writingCopies(key) {
+  return (db.writing?.[key]?.copies || []).map(text =>
+    `<details><summary>Other saved version</summary><p class="answer">${esc(text)}</p></details>`).join('');
+}
+
+function writingField(key, label, rows = 3) {
+  const draft = db.writing?.[key]?.value || '';
+  return `<div class="writing-task"><label class="writing-field">${esc(label)}
+    <textarea rows="${rows}" lang="en" data-draft="${key}" oninput="saveWriting(this)" onblur="refreshWriting()">${esc(draft)}</textarea>
+    <small class="muted">${writingCount(draft)} words · Autosaved locally</small></label>
+    <label><input type="checkbox" data-complete="${key}" onchange="saveWriting(this)" ${db.writing?.[key+'-done']?.value ? 'checked' : ''}> Mark complete</label>
+    <div data-copies="${key}">${writingCopies(key)}</div></div>`;
+}
+
 function saveWriting(field) {
-  let status = 'Saved on this device';
-  try { localStorage.setItem('folio-writing-' + field.dataset.draft, field.value); }
-  catch { status = 'Unable to save. Copy your draft before leaving.'; }
-  field.nextElementSibling.textContent = writingCount(field.value) + ' words · ' + status;
+  const key = field.dataset.draft || field.dataset.complete + '-done';
+  const writing = db.writing ??= {};
+  const old = writing[key];
+  const value = field.dataset.draft ? field.value : field.checked;
+  writing[key] = { ...old, value, at: Math.max(Date.now(), (old?.at || 0) + 1) };
+  if (field.pendingVersion && field.pendingVersion !== value) {
+    writing[key].copies = [...new Set([...(old?.copies || []), field.pendingVersion])];
+    field.pendingVersion = null;
+  }
+  try { save(); }
+  catch {
+    toast('Unable to save. Copy your draft before leaving.');
+    if (field.dataset.draft) field.nextElementSibling.textContent = 'Unable to save';
+    return;
+  }
+  if (field.dataset.draft) field.nextElementSibling.textContent = writingCount(value) + ' words · Saved locally';
+  refreshWritingProgress();
+}
+
+function refreshWritingProgress() {
+  for (const lesson of writingPractices) {
+    const counter = document.getElementById('progress-' + lesson.id);
+    if (counter) counter.textContent = writingProgress(lesson);
+  }
+}
+
+// Patch open exercises without closing disclosures or moving the caret.
+function refreshWriting() {
+  for (const field of document.querySelectorAll('[data-draft]')) {
+    const key = field.dataset.draft;
+    const text = db.writing?.[key]?.value || '';
+    if (field === document.activeElement && field.value !== text) {
+      field.pendingVersion = text;
+      field.nextElementSibling.textContent = 'Updated elsewhere. Leave this field to load the new version.';
+    } else if (field.value !== text) {
+      field.pendingVersion = null;
+      field.value = text;
+      field.nextElementSibling.textContent = writingCount(text) + ' words · Saved locally';
+    }
+  }
+  for (const box of document.querySelectorAll('[data-complete]')) {
+    box.checked = !!db.writing?.[box.dataset.complete+'-done']?.value;
+  }
+  for (const el of document.querySelectorAll('[data-copies]')) {
+    const html = writingCopies(el.dataset.copies);
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+  refreshWritingProgress();
 }
 function writingEntry(lesson) {
   const {id, title, question, paragraphs, vocabulary, grammar, reuse, transfer, adapt} = lesson;
@@ -114,6 +215,7 @@ function writingEntry(lesson) {
     <small class="muted">IELTS Task 2 · ${esc(lesson.type)} · ${count} words</small>
     <h2 class="word">${esc(title)}</h2><p>${esc(question)}</p>
     <small class="muted">${esc(lesson.source)}</small>
+    <strong id="progress-${id}">${writingProgress(lesson)}</strong>
     ${section('1. Band 9 model essay', paragraphs.map(([en])=>`<p lang="en">${esc(en)}</p>`).join(''))}
     ${section('2. Persian translation', paragraphs.map(([en,t],i)=>`<div>${fa(t)}<details><summary>English paragraph ${i+1}</summary><p>${esc(en)}</p></details></div>`).join(''))}
     ${section('3. Vocabulary and collocations', vocabulary.map(([term,meaning,en,t])=>`<div><strong>${esc(term)}</strong>${fa(meaning)}<p>${esc(en)}</p>${fa(t)}</div>`).join(''))}

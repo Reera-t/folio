@@ -66,9 +66,9 @@
 <script src="examples.js?v=senses1"></script>
 <script src="pron.js?v=ipa1"></script>
 <script src="extras.js?v=grammar1"></script>
-<script src="writing.js?v=1"></script>
-<script src="library.js?v=writing1"></script>
-<script src="sync.js?v=review1"></script>
+<script src="writing.js?v=2"></script>
+<script src="library.js?v=writing2"></script>
+<script src="sync.js?v=writing2"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -413,7 +413,7 @@ function backup() {
 /* ---------- Import a backup (merge or replace) ---------- */
 function importData() {
   pop('Import data', `<div class="dialog-body form">
-    <p class="body">Restore cards and history from a Folio backup. Choose the <code>folio.json</code> file you exported, then decide how to apply it.</p>
+    <p class="body">Restore cards, writing drafts, practice progress and history from a Folio backup. Choose the <code>folio.json</code> file you exported, then decide how to apply it.</p>
     <label class="btn btn-quiet" for="import-file">${icon('upload')}Choose a backup file</label>
     <input type="file" id="import-file" class="visually-hidden" accept=".json,application/json" aria-label="Choose a backup file">
     <div class="import-summary" id="import-summary" aria-live="polite"></div>
@@ -447,8 +447,9 @@ function validBackup(d) {
 function applyBackup(data, mode) {
   const cards = data.cards.map(c => ({ ...c, q: c.q || 'Word', e: c.e || '', b: c.b || 1, d: c.d || date() }));
   if (mode === 'replace') {
-    db = { level: data.level || db.level, cards, days: data.days, words: data.words || [], reviewStatus: mergeReviewStatus(data.reviewStatus) };
+    db = { level: data.level || db.level, cards, days: data.days, words: data.words || [], writing: mergeWriting({}, data.writing), reviewStatus: mergeReviewStatus(data.reviewStatus) };
   } else {
+    db.writing = mergeWriting({}, db.writing, data.writing);
     db.reviewStatus = mergeReviewStatus(db.reviewStatus, data.reviewStatus);
     const key = c => (c.w + '|' + c.a).trim().toLowerCase();
     const have = new Set(db.cards.map(key));
@@ -475,6 +476,7 @@ document.addEventListener('keydown', e => {
   if (e.key === '/' && tab === 1 && !$('modal').open && !e.target.closest('input, textarea, select')) { e.preventDefault(); $('query').focus(); }
 });
 
+migrateWriting();
 if (repairVocabulary(db)) {
   const previous = localStorage.getItem('folio1');
   if (previous && !localStorage.getItem('folio-before-bilingual')) {

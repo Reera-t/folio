@@ -9,7 +9,7 @@ const filter = { value:'Fresh' }, scope = {value:'0'};
 fields.results.dataset = {};
 const ctx = vm.createContext({
   assert, fields, filter, scope, db:{cards:[],words:[],days:{}}, seed:[],
-  document:{querySelector:s=>s.includes('review-filter') ? filter : scope},
+  document:{getElementById:()=>null,querySelectorAll:()=>[],querySelector:s=>s.includes('review-filter') ? filter : scope},
   $:id=>fields[id], nf:new Intl.NumberFormat('en'), updateScrollNav(){},
   save(){}, toast(){}, icon:String, svg:String, esc:String, TTS:true,
   localStorage:{getItem:()=>null,setItem(){}}, crypto:require('node:crypto'),
