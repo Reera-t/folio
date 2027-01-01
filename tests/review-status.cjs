@@ -42,7 +42,17 @@ vm.runInContext(`
   assert.equal(allVocab()[0].addedAt,releases.practice);
   assert.equal(allVocab().filter(v=>v.mine)[0].w,'Commute');
   assert.deepEqual(newestLessons(writingPractices).map(w=>w.id),['balance','health','education']);
-  assert.equal(newestLessons(grammar)[0],grammar.at(-1));
+  const ordered = newestGrammar();
+  const times = ordered.map(([name])=>grammarAdditions.get(name).addedAt);
+  assert.equal(new Set(times).size,6);
+  assert.deepEqual(times,[...times].sort((a,b)=>b-a));
+  assert.deepEqual(ordered.slice(0,13).map(g=>g[0]),practiceRules.map(r=>r[0]).reverse());
+  assert.equal(grammarAdditions.get('Involve / involves + -ing').addedAt,releases.practice);
+  assert.equal(grammarAdditions.get('By + -ing').addedAt,releases.grammar);
+  assert(ordered.every(row=>grammarEntry(row).includes('Material added')));
+  grammar.reverse();
+  assert.deepEqual(newestGrammar(),ordered);
+  grammar.reverse();
   assert.deepEqual(newestLessons([{addedAt:2},{addedAt:1}]).map(x=>x.addedAt),[2,1]);
   assert.equal(writingPractices[0].id,'education');
   db.words=[{w:'rural',addedAt:releases.writing},{w:'Commute',addedAt:releases.grammar}];

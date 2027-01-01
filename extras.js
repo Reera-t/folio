@@ -12,6 +12,7 @@ const grammar = [
   ['Whether … or …', 'چه … چه …', 'Covers two possibilities.', /whether [^.]+ or /i],
   ['It is my contention that …', 'نظر من این است که …', 'Introduce a formal argument with that followed by a complete clause.', /\bit is my contention that\b/i]
 ];
+const originalGrammar = grammar.slice();
 const phrases = [
   ['take notice', 'توجه کردن', /tak(e|es|ing) notice|took notice/i], ['in the long run', 'در بلندمدت', /in the long run/i],
   ['come to terms with', 'کنار آمدن با', /com(e|es|ing) to terms with/i], ['take for granted', 'بدیهی دانستن', /tak\w+ [\w ]{0,20}for granted/i],

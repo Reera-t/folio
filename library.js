@@ -1,6 +1,7 @@
-// Git release times in milliseconds for bundled vocabulary without personal dates.
+// Git release times in milliseconds for bundled material without personal dates.
 const releases = {
-  original: 1798224104000, sentences: 1798737746000, writing: 1798798821000,
+  original: 1798224104000, firstGrammar: 1798261124000, sentences: 1798737746000,
+  advanced: 1798739427000, writing: 1798798821000,
   grammar: 1798829613000, practice: 1798830331000
 };
 const PAGE = 30;
@@ -190,6 +191,29 @@ for (const item of vocab) {
   item.fa = fa;
 }
 
+// A lesson can receive new material in several releases. Keep one row and
+// rank it by the latest addition, using source order only for simultaneous additions.
+const grammarAdditions = new Map();
+function recordGrammarAddition(name, addedAt, position) {
+  if ((grammarAdditions.get(name)?.addedAt ?? 0) <= addedAt) {
+    grammarAdditions.set(name, {addedAt, position});
+  }
+}
+grammar.forEach((rule,i) => {
+  const time = originalGrammar.includes(rule) ? releases.firstGrammar :
+    advancedGrammar.includes(rule) ? releases.advanced : releases.sentences;
+  recordGrammarAddition(rule[0],time,i);
+});
+function newestGrammar() {
+  return [...grammar].sort(([a],[b]) => {
+    const left = grammarAdditions.get(a), right = grammarAdditions.get(b);
+    return right.addedAt - left.addedAt || right.position - left.position;
+  });
+}
+const grammarDate = new Intl.DateTimeFormat('en-GB', {
+  day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', timeZone:'UTC'
+});
+
 // Index the teaching material only. Learners' drafts remain private to their sync data.
 const writingTerms = new Map();
 const writingRules = new Map();
@@ -219,6 +243,7 @@ for (const lesson of writingPractices) {
     const sample = ['C1', essay.find(line => line.includes(quote)), translation];
     sentences.push(sample);
     const existing = grammar.find(g => g[0] === name);
+    recordGrammarAddition(name,releases.writing,writingRules.size);
     writingRules.set(name, { origin, sample, note, fa, existing: !!existing });
     if (!existing) grammar.push([name, fa, note, [sample]]);
   }
@@ -763,17 +788,18 @@ function alternativeExamples(v) {
 
 const practiceNotes = new Map();
 const sessionNotes = new Map();
-function addStudyRule(target,[name,fa,note,en,translation,parts,drills]) {
+function addStudyRule(target,addedAt,[name,fa,note,en,translation,parts,drills]) {
   const sample = ['New',en,translation];
   sentences.push(sample);
   const existing = grammar.find(g=>g[0]===name);
   if (!existing) grammar.push([name,fa,note,[sample]]);
+  recordGrammarAddition(name,addedAt,target.size);
   target.set(name,{parts,drills,extra:existing ? [note,fa,sample] : null,
     search:[fa,note,en,translation,...parts.flat(2),...drills.flat()].join(' ')});
 }
 
-for (const rule of sessionRules) addStudyRule(sessionNotes,rule);
-for (const rule of practiceRules) addStudyRule(practiceNotes,rule);
+for (const rule of sessionRules) addStudyRule(sessionNotes,releases.grammar,rule);
+for (const rule of practiceRules) addStudyRule(practiceNotes,releases.practice,rule);
 
 // Starter cards predate the full expression lessons. Prefer the bilingual
 // lesson over the original short prompt, including after a sync.
@@ -1005,7 +1031,7 @@ function searchLibrary(offset = 0) {
       match(row.w, row.fa, row.note, alternatives.get(v.originalKey)?.search || "", ...(row.ex || []),
         ...(ieltsExamples.get(normaliseTerm(row.w)) || []), ...(row.also || []), ...(row.phrases || []).flat(),
         ...Object.values(writingTerms.get(normaliseTerm(row.w)) || {}).flat()))),
-    () => newestLessons(grammar).filter(g => match(g[0], g[1], g[2], practiceNotes.get(g[0])?.search || "", sessionNotes.get(g[0])?.search || "", Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat(), ...Object.values(writingRules.get(g[0]) || {}).flat())).map(g => () => grammarEntry(g)),
+    () => newestGrammar().filter(g => match(g[0], g[1], g[2], practiceNotes.get(g[0])?.search || "", sessionNotes.get(g[0])?.search || "", Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat(), ...Object.values(writingRules.get(g[0]) || {}).flat())).map(g => () => grammarEntry(g)),
     () => newestLessons(activeCards()).filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.fa, c.e, c.eFa)).map(c => () => cardEntry(c)),
     () => newestLessons(writingPractices).filter(w => match(w.title, w.type, w.question, w.source, ...w.paragraphs.flat(),
       ...w.vocabulary.flat(), ...w.grammar.flat(), ...w.reuse.flat(), w.transfer, w.adapt)).map(w => () => writingEntry(w))
@@ -1136,8 +1162,10 @@ function studyDetails(name, source = sessionNotes) {
 function grammarEntry([name, fa, note, source]) {
   const found = grammarSamples(source);
   const writing = writingRules.get(name);
+  const addedAt = grammarAdditions.get(name)?.addedAt;
   return `<article class="entry">
     <div class="entry-head"><span class="word">${esc(name)}</span>${Array.isArray(source) ? '<span class="chip">Band 9 practice</span>' : ''}</div>
+    ${addedAt ? `<small class="muted">Material added <time datetime="${new Date(addedAt).toISOString()}">${grammarDate.format(addedAt)} UTC</time></small>` : ''}
     ${toggleButton(name, note, 'Grammar', found[0]?.[1])}
     <span class="fa" lang="fa" dir="rtl">${esc(fa)}</span><p class="answer">${esc(note)}</p>
     ${writing ? `<small class="muted">${esc(writing.origin)}</small>
