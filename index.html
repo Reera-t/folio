@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="studio.css?v=review1">
+<link rel="stylesheet" href="studio.css?v=writing1">
 </head>
 <body>
 <a class="skip" href="#page">Skip to content</a>
@@ -66,7 +66,8 @@
 <script src="examples.js?v=senses1"></script>
 <script src="pron.js?v=ipa1"></script>
 <script src="extras.js?v=grammar1"></script>
-<script src="library.js?v=senses1"></script>
+<script src="writing.js?v=1"></script>
+<script src="library.js?v=writing1"></script>
 <script src="sync.js?v=review1"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -483,6 +484,7 @@ if (repairVocabulary(db)) {
 }
 if (importPastReviews(db)) save();
 const initial = tabs.indexOf(location.hash.slice(1));
+if (initial === 1 && new URLSearchParams(location.search).get('practice') === 'writing') pendingScope = 5;
 show(initial >= 0 ? initial : 0, false);
 initSync();
 resumeWords();

@@ -445,7 +445,7 @@ function vocabularyResults(matches) {
   const filter = document.querySelector('input[name="review-filter"]:checked').value;
   return filterVocab(entries, filter).map(v => () => vocabEntry(v));
 }
-const scopes = [['Vocabulary', () => allVocab().length], ['Grammar', () => grammar.length], ['Lessons', () => exchanges.length], ['Cards', () => activeCards().length], ['Sentence words', () => sentenceIndex().length]];
+const scopes = [['Vocabulary', () => allVocab().length], ['Grammar', () => grammar.length], ['Lessons', () => exchanges.length], ['Cards', () => activeCards().length], ['Sentence words', () => sentenceIndex().length], ['Writing Practices', () => writingPractices.length]];
 
 function library() {
   const scope = pendingScope ?? 0;
@@ -479,7 +479,7 @@ function searchLibrary(offset = 0) {
   const level = $('filterLevel').value;
   pageOffset = offset;
   $('vocab-filters').hidden = scope !== 0;
-  $('filterLevel').hidden = scope === 1 || scope === 2 || scope === 4;
+  $('filterLevel').hidden = scope === 1 || scope === 2 || scope >= 4;
   // Match English prefixes at word boundaries, including in sample sentences.
   const query = normaliseTerm(term);
   const match = (...parts) => {
@@ -496,7 +496,9 @@ function searchLibrary(offset = 0) {
     () => [...grammar].reverse().filter(g => match(g[0], g[1], g[2], Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat())).map(g => () => grammarEntry(g)),
     () => [...exchanges].sort((a, b) => b[2] - a[2]).filter(([q, a]) => match(q, a)).map(x => () => lessonEntry(x)),
     () => activeCards().sort(newestFirst).filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c)),
-    () => sentenceIndex().filter(x => x.w.startsWith(query)).map(x => () => sentenceEntry(x))
+    () => sentenceIndex().filter(x => x.w.startsWith(query)).map(x => () => sentenceEntry(x)),
+    () => writingPractices.filter(w => match(w.title, w.type, w.question, w.source, ...w.paragraphs.flat(),
+      ...w.vocabulary.flat(), ...w.grammar.flat(), ...w.reuse.flat(), w.transfer, w.adapt)).map(w => () => writingEntry(w))
   ][scope]();
   if (offset && offset >= list.length) return searchLibrary(offset - PAGE);
   const pending = myWords().filter(needsUpdate).length + activeCards().filter(c => !c.w.includes(' ') && !c.ipa && !c.ipaTried && !PRON[c.w.trim().toLowerCase()]).length;
@@ -508,7 +510,14 @@ function searchLibrary(offset = 0) {
   const pager = pages > 1
     ? `<nav class="pager" aria-label="Pages">${pageButton(current - 1, 'prev', 'Previous page', current === 1)}${pageNumbers(current, pages)}${pageButton(current + 1, 'next', 'Next page', current === pages)}<span class="pginfo">Showing ${nf.format(offset + 1)} to ${nf.format(Math.min(offset + PAGE, list.length))} of ${nf.format(list.length)}</span></nav>`
     : `<div class="pager"><span class="pginfo">${nf.format(list.length)} result${list.length === 1 ? '' : 's'}</span></div>`;
-  $('results').innerHTML = list.length
+  // Background vocabulary sync must not replace a focused writing draft.
+  const results = $('results');
+  if (scope === 5 && results.dataset?.writingQuery === query) return;
+  if (results.dataset) {
+    if (scope === 5) results.dataset.writingQuery = query;
+    else delete results.dataset.writingQuery;
+  }
+  results.innerHTML = list.length
     ? list.slice(offset, offset + PAGE).map(f => f()).join('') + pager
     : `<div class="empty"><b>No matches</b>${scope === 0 ? 'Try All, another search or a different level.' : 'Try another search or level.'}</div>`;
   updateScrollNav();

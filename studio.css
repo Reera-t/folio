@@ -1089,3 +1089,18 @@ main { max-width: 920px; margin: 0 auto; padding-inline: 24px; }
   .vocab-filters .segmented { width: 100%; border-radius: 20px; }
   .vocab-filters label { flex: 1; justify-content: center; padding: 0 4px; font-size: 13px; }
 }
+
+/* Writing practice */
+.writing { min-width: 0; }
+.writing h2 { margin: 0; }
+.writing p { max-width: 72ch; line-height: 1.85; }
+.writing [lang="fa"] { text-align: right; line-height: 2.1; margin-inline-start: 0; }
+.writing summary { cursor: pointer; padding: 12px 0; color: var(--brand); font-weight: 600; }
+.writing-section { border-top: 1px solid var(--line); }
+.writing-section > :not(summary) { margin: 0 auto 18px; max-width: 72ch; }
+.writing-section > div + div { border-top: 1px solid var(--line); padding-top: 16px; }
+.writing-section strong { display: block; margin-bottom: 6px; }
+.writing table { width: 100%; text-align: start; border-collapse: collapse; table-layout: fixed; }
+.writing th, .writing td { text-align: left; vertical-align: top; padding: 10px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.writing-field { display: grid; gap: 8px; line-height: 1.6; font-weight: 500; }
+.writing-field textarea { min-height: 80px; font-weight: 400; font-size: 16px; }

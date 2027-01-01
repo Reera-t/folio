@@ -5,22 +5,35 @@ const assert = require('node:assert/strict');
 const read = f => fs.readFileSync(f, 'utf8');
 const fields = Object.fromEntries(['query','filterLevel','vocab-filters','results','update','count','total-All','total-Reviewed','total-Fresh']
   .map(id=>[id,{value:''}]));
-const filter = { value:'Fresh' };
+const filter = { value:'Fresh' }, scope = {value:'0'};
+fields.results.dataset = {};
 const ctx = vm.createContext({
-  assert, fields, filter, db:{cards:[],words:[],days:{}}, seed:[],
-  document:{querySelector:s=>s.includes('review-filter') ? filter : {value:'0'}},
+  assert, fields, filter, scope, db:{cards:[],words:[],days:{}}, seed:[],
+  document:{querySelector:s=>s.includes('review-filter') ? filter : scope},
   $:id=>fields[id], nf:new Intl.NumberFormat('en'), updateScrollNav(){},
   save(){}, toast(){}, icon:String, svg:String, esc:String, TTS:true,
   localStorage:{getItem:()=>null,setItem(){}}, crypto:require('node:crypto'),
   window:{addEventListener(){}}
 });
 const lib=read('library.js'), sync=read('sync.js');
-vm.runInContext(['lessons.js','examples.js','extras.js','pron.js'].map(read).join('\n') +
+vm.runInContext(['lessons.js','examples.js','extras.js','pron.js','writing.js'].map(read).join('\n') +
   lib.slice(0,lib.indexOf('/* ---------- Highlight')) +
   lib.slice(lib.indexOf('async function lookupJSON'),lib.indexOf('/* ---------- Back to top')) +
   lib.slice(lib.indexOf('function speakButton'),lib.indexOf('let audio =')) +
   sync.slice(0,sync.indexOf('function updateSyncUI')),ctx);
 vm.runInContext(`
+  scope.value='5';
+  for(const q of ['online learning','پرستار']) {
+    fields.query.value=q;
+    searchLibrary();
+    assert(fields.results.innerHTML.includes('Will online learning replace classrooms?'));
+    assert.equal(fields.count.textContent,'1 result');
+  }
+  fields.results.innerHTML='focused draft';
+  searchLibrary();
+  assert.equal(fields.results.innerHTML,'focused draft');
+  fields.query.value='';
+  scope.value='0';
   db.words=[{w:'rural'},{w:'Commute'}];
   assert.equal(allVocab()[0].w,'Commute');
   assert.equal(allVocab()[1].w,sentenceVocabulary[0][0]);
