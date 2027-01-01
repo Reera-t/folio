@@ -1240,7 +1240,8 @@ function renderLookupReport() {
   if (!report) return;
   const failures = myWords().filter(m => m.issue && !db.vocabEdits?.[vocabKey(m.w)]);
   const {total,issues} = expressionAudit();
-  const audit = `<details class="phrases"><summary>Expression check · ${total} forms · ${issues.length} to check</summary>
+  const expanded = report.querySelector('details[open]') ? ' open' : '';
+  const audit = `<details class="phrases"${expanded}><summary>Expression check · ${total} forms · ${issues.length} to check</summary>
     ${issues.length ? `<ul>${issues.map(x=>`<li>${esc(x.w)} — ${esc(x.reason)}</li>`).join('')}</ul>` :
     '<p>English and Persian meanings, IPA and bilingual examples are present. This checks completeness only.</p>'}</details>`;
   report.innerHTML = failures.length ? `

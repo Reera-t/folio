@@ -1307,6 +1307,12 @@ const ieltsExamples = new Map([
 
 // Expression lookup records. An object can separate a verb from its preposition.
 const expressionLessons = [
+  ['get the hang of','ɡet ðə hæŋ əv','To learn how to do something through practice. Informal.','با تمرین، قلق کاری را یاد گرفتن',
+    'Once new employees get the hang of using the software, they can spend more time helping customers and less time completing forms.',
+    'وقتی کارکنان تازه‌وارد قلق کار با نرم‌افزار را یاد بگیرند، می‌توانند وقت بیشتری را به کمک به مشتریان و وقت کمتری را به پر کردن فرم‌ها اختصاص دهند.'],
+  ['keep track of','kiːp træk əv','To monitor something over time by keeping a record of it.','چیزی را به‌طور منظم ثبت و پیگیری کردن',
+    'By helping households keep track of how much food they discard each week, a simple diary can reveal which purchases routinely go to waste.',
+    'یک دفترچهٔ ساده به خانواده‌ها کمک می‌کند مقدار غذایی را که هر هفته دور می‌ریزند ثبت و پیگیری کنند و از این راه دریابند کدام‌یک از خریدهایشان مرتب هدر می‌رود.'],
   ['be exposed to','bi ɪkˈspəʊzd tə','To come into contact with something, often without choosing to.','در معرض چیزی قرار گرفتن',
     'Children who live near busy roads may be exposed to higher levels of air pollution even when they spend most of the day indoors.',
     'کودکانی که نزدیک جاده‌های پرتردد زندگی می‌کنند ممکن است حتی اگر بیشتر روز را در فضای بسته بگذرانند، در معرض آلودگی هوای بیشتری قرار بگیرند.'],

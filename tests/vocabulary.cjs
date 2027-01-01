@@ -32,7 +32,7 @@ const context = vm.createContext({
   speechSynthesis:{getVoices:()=>[],cancel(){},speak(u){this.last=u}},
   SpeechSynthesisUtterance:class {constructor(text){this.text=text}},
   svg:String,icon:String, $:()=>null,
-  document:{querySelector:()=>null,querySelectorAll:()=>[]}, esc:String, save(){}, toast(){}, seed:[], db:{cards:[],words:[]}
+  document:{querySelector:()=>null,querySelectorAll:()=>[]}, esc:String, save(){}, toast(){}, starterRows:vm.runInNewContext(html.match(/const seed = (\[[\s\S]*?\n\]);/)[1]),seed:[], db:{cards:[],words:[]}
 });
 const scripts = ['glossary.js','examples.js','extras.js','pron.js','writing.js'].map(read).join('\n') +
   '\n' + library.slice(0,library.indexOf('/* ---------- Highlight')) +
@@ -115,6 +115,14 @@ vm.runInContext(`(async()=>{
   repairVocabulary(oldDeck);
   assert(!repairVocabulary(oldDeck));
   for(const card of oldDeck.cards) assert(card.b===4 && card.d==='2030-01-01' && card.ipa && card.fa && card.eFa && /[a-z]/i.test(card.a),card.w);
+  seed.push(...starterRows);
+  db.cards = seed.map(([q,w,a,e])=>({q,w,a,e,b:2,d:'2031-01-01'}));
+  assert.equal(expressionAudit().issues.length,2);
+  assert(repairVocabulary(db));
+  assert.deepEqual(expressionAudit().issues,[]);
+  assert(!repairVocabulary(db));
+  assert(db.cards.every(c=>c.b===2 && c.d==='2031-01-01'));
+  db.cards=[];
   const originalWords = db.words;
   db.words = [...reviewed].slice(0, 33).map(([w, [,e,eFa]]) => ({w,e,eFa}));
   for (const item of allVocab()) {
