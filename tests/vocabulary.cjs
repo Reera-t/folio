@@ -170,6 +170,12 @@ vm.runInContext(`(async()=>{
     }
     return;
   }
+  const excluded = await enrichWord({...make('lampstand'),pickedFrom:'The lampstand was made of wood!'});
+  assert(!excluded.e && excluded.issue.includes('different example'));
+  const duplicate = await enrichWord({...make('resilient'),pickedFrom:'We need a resilient system.'});
+  assert(!sameSentence(duplicate.e,duplicate.pickedFrom));
+  const fresh = await enrichWord({...make('commute'),pickedFrom:knownExample('commute')[1]});
+  assert(fresh.e && fresh.eFa && !sameSentence(fresh.e,fresh.pickedFrom));
   const card = make('resilient');
   db.cards.push(card);
   registerWord(card);

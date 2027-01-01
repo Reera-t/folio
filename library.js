@@ -74,6 +74,10 @@ function containsTerm(sentence, word) {
   const term = normaliseTerm(word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return term && new RegExp(`(?:^|[^\\p{L}\\p{N}])${term}(?![\\p{L}\\p{N}])`, 'u').test(normaliseTerm(sentence));
 }
+function sameSentence(a,b) {
+  const clean = text => normaliseTerm(text).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  return !!a && !!b && clean(a) === clean(b);
+}
 function knownExample(word) {
   const key = normaliseTerm(word);
   return reviewed.get(key) || byTerm.get(key) || vocab.find(v => v.w === word)?.ex;
@@ -230,6 +234,7 @@ function cardExample(c, showLevel = false) {
     return gloss + (c.e ? renderExample(['New',c.e,c.eFa],false) : c.edited ? '' : exampleHTML(c.w,showLevel));
   }
   const item = knownExample(c.w);
+  if (!c.e && sameSentence(item?.[1],c.pickedFrom)) return "";
   if (!c.e || c.e === item?.[1]) {
     const fa = studySense(normaliseTerm(c.w), c.e)?.sense[1];
     const gloss = fa && fa !== c.a ? `<p class="fa" lang="fa" dir="rtl">${esc(fa)}</p>` : '';
@@ -246,7 +251,7 @@ function exampleHTML(word, showLevel = false, given) {
   const model = ieltsExamples.get(key);
   // A personal sentence may use a different sense. Only promote a model over
   // the corresponding library example, leaving user-authored text untouched.
-  if (model && item[1] === knownExample(key)?.[1] && item[1] !== model[0]) {
+  if (model && !sameSentence(model[0],wordRecord(word)?.pickedFrom) && item[1] === knownExample(key)?.[1] && item[1] !== model[0]) {
     return renderExample([item[0], ...model], showLevel) +
       `<details class="phrases"><summary>Original example</summary>${renderExample(item, false)}</details>`;
   }
@@ -350,7 +355,7 @@ function repairVocabulary(data) {
   for (const entry of data.words || []) {
     const key = normaliseTerm(entry.w);
     const match = studySense(key, entry.e);
-    if (!match) continue;
+    if (!match || sameSentence(match.pair[1],entry.pickedFrom)) continue;
     const { pair, sense } = match;
     const updates = { e: pair[1], eFa: pair[2], fa: sense[1] };
     if (!entry.customAnswer) updates.a = sense[0];
@@ -369,7 +374,7 @@ function repairVocabulary(data) {
     if (card.edited) continue;
     const key = normaliseTerm(card.w);
     const item = knownExample(card.w);
-    if (!item) continue;
+    if (!item || sameSentence(item[1],card.pickedFrom)) continue;
     const original = originals.get(key);
     const starter = seed.some(([, w, , e]) => w === card.w && e === card.e);
     if (card.e && card.e !== item[1] && card.e !== original?.e && !starter) continue;
@@ -525,7 +530,7 @@ function allVocab() {
   const added = myWords().map(m => ({
     w: m.w, fa: m.fa, note: m.a, unverifiedMeaning: m.unverifiedMeaning, addedAt: m.addedAt, mine: true, also: [], phrases: [],
     ex: m.e ? [studyLevels.get(normaliseTerm(m.w)) || byTerm.get(normaliseTerm(m.w))?.[0] || 'New',
-      m.e, m.eFa, m.source, m.machineTranslated] : knownExample(m.w)
+      m.e, m.eFa, m.source, m.machineTranslated] : sameSentence(knownExample(m.w)?.[1],m.pickedFrom) ? null : knownExample(m.w), pickedFrom:m.pickedFrom
   }));
   return foldVocabulary([...added, ...vocab].sort((a, b) => vocabOrder(b) - vocabOrder(a))).map(v => {
     const originalKey = vocabKey(v.w);
@@ -578,7 +583,7 @@ function linkedCards(w) {
     !retiredKeys.has(JSON.stringify([c.w, c.src, c.j])) && vocabKey(c.w) === vocabKey(w));
 }
 function wordFields(v) {
-  const model = !v.edited && v.ex?.[1] === knownExample(v.w)?.[1] && ieltsExamples.get(normaliseTerm(v.w));
+  const model = !v.edited && !sameSentence(ieltsExamples.get(normaliseTerm(v.w))?.[0],v.pickedFrom) && v.ex?.[1] === knownExample(v.w)?.[1] && ieltsExamples.get(normaliseTerm(v.w));
   const [e, eFa] = model || v.ex?.slice(1) || [];
   return { w:v.w, a:v.note || '', fa:v.fa || '', e:e || '', eFa:eFa || '' };
 }
@@ -591,10 +596,20 @@ function saveWordEdit(v, fields) {
     return false;
   }
   const edits = db.vocabEdits ??= {};
-  edits[v.originalKey] = {w,a,fa,e,eFa,at:Math.max(Date.now(),(edits[v.originalKey]?.at || 0)+1)};
+  const previous = edits[v.originalKey];
+  const at = Math.max(Date.now(),(previous?.at || 0)+1);
+  const values = {w,a,fa,e,eFa};
+  const original = wordFields(v);
+  const times = {};
+  for (const k of Object.keys(values))
+    times[k] = values[k] === original[k] ? previous?.times?.[k] ?? previous?.at ?? 0 : at;
+  edits[v.originalKey] = {...values,at,times};
   const done = isReviewed(v.w);
   for (const card of linkedCards(v.w)) {
     if (w !== card.w) Object.assign(card,{ipa:'',ipaTried:false});
+    card.vocabId = v.originalKey;
+    card.syncName ||= card.w;
+    card.textAt = edits[v.originalKey].at;
     Object.assign(card,{w,a:a || fa,fa,e,eFa,edited:true,source:null,machineTranslated:false,q:w.includes(' ') ? 'Expression':'Word'});
   }
   if (key !== vocabKey(v.w)) setReviewed(w,done);
@@ -608,10 +623,14 @@ function changeReviewStatus(button) {
   const done = !cards.some(c => !c.paused);
   if (!cards.length) {
     const fields = wordFields(v);
-    db.cards.push({...fields,a:fields.a || fields.fa,edited:!!v.edited,q:w.includes(' ') ? 'Expression':'Word',
+    db.cards.push({...fields,vocabId:v.originalKey,pickedFrom:v.pickedFrom,a:fields.a || fields.fa,edited:!!v.edited,q:w.includes(' ') ? 'Expression':'Word',
       b:1,d:date(),addedAt:Date.now()});
-  } else for (const card of cards) card.paused = !done;
+  }
   setReviewed(w, done);
+  for (const card of linkedCards(w)) {
+    card.paused = !done;
+    card.membershipAt = reviewFor(w).at;
+  }
   save();
   searchLibrary(pageOffset);
   refreshCounts();
@@ -818,13 +837,15 @@ function cardEntry(c) {
 /* ---------- Highlight to add, then update ---------- */
 const picker = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-primary picker', hidden: true });
 document.body.append(picker);
-let picked = '';
+let picked = '', pickedFrom = '';
 document.addEventListener('selectionchange', () => {
   const sel = getSelection(), text = sel.toString().trim().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
   const node = sel.anchorNode?.parentElement;
   picker.hidden = !(node?.closest('#page, #modal') && /^[A-Za-z][A-Za-z’' -]{1,59}$/.test(text));
   if (picker.hidden) return;
   picked = text;
+  pickedFrom = node.closest('.example')?.querySelector('[lang="en"]')?.textContent ||
+    node.closest('p')?.textContent || '';
   picker.textContent = `Add “${text}”`;
   ($('modal').open ? $('modal') : document.body).append(picker); // a modal blocks outside clicks
 });
@@ -833,7 +854,7 @@ picker.onclick = () => {
   const low = picked.toLowerCase(), key = vocabKey(low);
   const exists = allVocab().some(v => [v.w, ...v.also, ...v.variants.map(x => x.w), ...v.phrases.map(p => p[0])]
     .some(w => vocabKey(w) === key));
-  if (!exists) { myWords().unshift({ addedAt: Date.now(), w: picked, a: '', e: '', fa: '', auto: true }); repairVocabulary(db); save(); queueWord(picked); }
+  if (!exists) { myWords().unshift({ addedAt: Date.now(), w: picked, pickedFrom, a: '', e: '', fa: '', auto: true }); repairVocabulary(db); save(); queueWord(picked); }
   getSelection().removeAllRanges();
   picker.hidden = true;
   if (tab === 1) { refreshCounts(); if (!$('modal').open) searchLibrary(exists ? pageOffset : 0); }
@@ -911,14 +932,14 @@ function usableSentence(s, word) {
   return typeof s === 'string' && s.length <= 220 && s.trim().split(/\s+/).length >= 4 &&
     /^[A-Z].*[.!?]$/.test(s) && containsTerm(s, word);
 }
-async function corpusExample(word) {
+async function corpusExample(word, excluded) {
   const url = 'https://api.tatoeba.org/unstable/sentences?lang=eng&sort=relevance&limit=20&q=' + encodeURIComponent(word);
   const approved = x => x && !x.is_unapproved && x.license === 'CC BY 2.0 FR' && Number.isInteger(x.id);
   const credit = ({id, owner}) => ({id, owner});
   for (const suffix of ['&showtrans=matching&trans%3Alang=pes', '']) {
     const result = await getJSON(url + suffix);
     for (const x of Array.isArray(result?.data) ? result.data : []) {
-      if (!approved(x) || !usableSentence(x.text, word)) continue;
+      if (!approved(x) || sameSentence(x.text,excluded) || !usableSentence(x.text, word)) continue;
       const fa = Array.isArray(x.translations) && x.translations.find(t => approved(t) && t.is_direct && t.lang === 'pes' && persianText(t.text));
       if (suffix && !fa) continue;
       return { e: x.text, eFa: fa?.text || '', source: [credit(x), ...(fa ? [credit(fa)] : [])] };
@@ -930,7 +951,7 @@ async function corpusExample(word) {
 async function enrichWord(m) {
   const key = normaliseTerm(m.w), q = encodeURIComponent(key);
   const curated = studySense(key, m.e);
-  if (curated) {
+  if (curated && !sameSentence(curated.pair[1],m.pickedFrom)) {
     const { pair, sense } = curated;
     m.a ||= sense[0];
     m.fa = sense[1];
@@ -940,8 +961,14 @@ async function enrichWord(m) {
     m.ipa ||= PRON[key] || sense[2] || '';
     if (m.ipa || sense.length > 2) return Object.assign(m, { ipaTried: true, issue: '', suggestion: '' });
   }
-  const exact = knownExample(key);
-  const local = exact || sentences.find(x => usableSentence(x[1], key));
+  const eligible = text => usableSentence(text,key) && !sameSentence(text,m.pickedFrom);
+  const known = knownExample(key);
+  const model = ieltsExamples.get(key);
+  const exact = sameSentence(known?.[1],m.pickedFrom) ? null : known;
+  const local = exact || (model && eligible(model[0]) && ['New',...model]) ||
+    sentences.find(x => eligible(x[1])) ||
+    (m.pickedFrom && Array.from(ieltsExamples.values()).find(x => eligible(x[0]))?.slice());
+  if (local && local.length === 2) local.unshift('New');
   const issues = [];
   m.suggestion = '';
   m.ipa ||= PRON[key] || '';
@@ -953,7 +980,7 @@ async function enrichWord(m) {
   m.fa = fa;
   const entries = Array.isArray(dict?.data) ? dict.data.filter(x => normaliseTerm(x.word || '') === key) : [];
   const defs = entries.flatMap(x => x.meanings || []).flatMap(x => x.definitions || []).filter(x => x?.definition);
-  const matching = defs.find(d => m.e ? d.example === m.e : usableSentence(d.example, key));
+  const matching = defs.find(d => m.e ? d.example === m.e : eligible(d.example));
   // Only a dictionary's own example establishes a specific sense.
   if (!m.e && !exact && matching) m.e = matching.example;
   const paired = matching && m.e === matching.example;
@@ -966,7 +993,7 @@ async function enrichWord(m) {
   m.ipa ||= ipaFromWikitext(wiki?.parse?.wikitext || '') || entries[0]?.phonetic || '';
   m.ipaTried = !!(wiki || m.ipa);
   if (!m.e && local) [, m.e, m.eFa] = local;
-  if (!m.e && m.auto) Object.assign(m, await corpusExample(key));
+  if (!m.e && m.auto) Object.assign(m, await corpusExample(key,m.pickedFrom));
   if (!m.a && m.e && m.fa && (exact || m.source || local || key.includes(' ') && containsTerm(m.e, key))) m.a = m.fa;
   if (!m.a || (dict?.status === 404 && !m.e)) {
     issues.push(dict?.error || 'No English definition found.');
@@ -985,7 +1012,7 @@ async function enrichWord(m) {
       if (m.eFa) m.machineTranslated = !sentences.some(x => x[1] === m.e);
     }
     if (!m.fa) issues.push('Persian meaning unavailable.');
-    if (!m.e) issues.push('No complete example found for this spelling.');
+    if (!m.e) issues.push(m.pickedFrom ? 'No different example found yet. Retry or use Edit.' : 'No complete example found for this spelling.');
     else if (!m.eFa) issues.push('Persian sentence translation unavailable.');
   }
   if (!m.ipaTried) issues.push('Pronunciation lookup failed.');

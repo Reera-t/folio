@@ -66,6 +66,30 @@ function client(name, legacy) {
   onUpload=()=>{revision++;payload.db.writing['balance-adapt']={value:'Remote edit',at:12};};
   await a.sync();assert.equal(a.read('balance-adapt'),'Remote edit');
   await b.sync();assert.equal(b.read(other),'Retry');
+  a.run("db.cards=[{w:'light',q:'Word',b:1,d:'today'}];db.days.today={reviews:3}");
+  await a.sync();await b.sync();
+  a.run("Object.assign(db.cards[0],{syncName:'light',w:'lighting',fa:'روشنایی',textAt:12});recordReview(db.days.today)");
+  b.run("Object.assign(db.cards[0],{reviewedAt:23,b:3,d:'tomorrow'});recordReview(db.days.today)");
+  await a.sync();await b.sync();await a.sync();
+  for(const client of [a,b]){
+    assert.equal(client.run('db.cards.length'),1);
+    assert.equal(client.run('db.cards[0].w'),'lighting');
+    assert.equal(client.run('db.cards[0].fa'),'روشنایی');
+    assert.equal(client.run('db.cards[0].b'),3);
+    assert.equal(client.run('db.cards[0].d'),'tomorrow');
+    assert.equal(client.run('db.days.today.reviews'),5);
+  }
+  a.run("db.cards[0].membershipAt=42;db.cards[0].paused=true");
+  onUpload=()=>a.run("recordReview(db.days.today); Object.assign(db.cards[0],{reviewedAt:44,b:1,d:'next'})");
+  await a.sync();await a.sync();await b.sync();
+  assert.equal(b.run('db.days.today.reviews'),6);
+  assert.equal(b.run('db.cards[0].b'),1);
+  assert(b.run('db.cards[0].paused'));
+  a.run("db.vocabEdits={light:{w:'lighting',fa:'نور',e:'Old',at:55,times:{fa:55,e:0}}}");
+  b.run("db.vocabEdits={light:{w:'lighting',fa:'روشنایی',e:'New',at:60,times:{fa:0,e:60}}}");
+  await a.sync();await b.sync();await a.sync();
+  assert.equal(a.run('db.cards[0].fa'),'نور');
+  assert.equal(b.run('db.cards[0].e'),'New');
   const before=revision;
   await a.sync();await b.sync();assert.equal(revision,before);
   console.log('Migration, offline edits, completion, conflicts, in-flight saves, retry and convergence passed');

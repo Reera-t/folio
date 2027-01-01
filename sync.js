@@ -34,6 +34,7 @@ const deviceId = () => {
 };
 const saveSyncStore = () => localStorage.setItem(SYNC.stateKey, JSON.stringify(syncStore));
 const syncWordKey = w => String(w || '').trim().toLowerCase();
+const cardSyncKey = card => syncWordKey(card.syncName || card.w);
 const withoutTime = x => { const { u, ...rest } = x || {}; return JSON.stringify(rest); };
 
 function payloadFrom(data, deleted, levelTime, savedAt = Date.now()) {
@@ -99,10 +100,49 @@ async function fetchRemote() {
 function mergeVocabEdits(...sources) {
   const result = Object.create(null);
   for (const source of sources) for (const [key, edit] of Object.entries(source || {})) {
-    if (typeof edit?.w === 'string' && Number.isFinite(edit.at) && (!result[key] || edit.at > result[key].at))
-      result[key] = edit;
+    if (typeof edit?.w !== 'string' || !Number.isFinite(edit.at)) continue;
+    const old = result[key];
+    if (!old) { result[key] = edit; continue; }
+    const merged = {...old,at:Math.max(old.at,edit.at),times:{}};
+    for (const field of ['w','a','fa','e','eFa']) {
+      const a = old.times?.[field] ?? old.at, b = edit.times?.[field] ?? edit.at;
+      if (b > a || (b === a && edit[field] > old[field])) merged[field] = edit[field];
+      merged.times[field] = Math.max(a,b);
+    }
+    result[key] = merged;
   }
   return result;
+}
+
+// A rename, a Leitner answer and pausing a card are independent changes.
+function mergeCard(chosen, local, remote, base) {
+  const result = {...chosen};
+  for (const [clock,fields] of [
+    ['reviewedAt',['b','d']],
+    ['membershipAt',['paused']],
+    ['textAt',['vocabId','syncName','w','q','a','fa','e','eFa','edited','ipa','ipaTried','source','machineTranslated']]
+  ]) {
+    const newer = (local[clock] || 0) > (remote[clock] || 0) ? local : remote;
+    let source = newer;
+    if ((local[clock] || 0) === (remote[clock] || 0)) {
+      const changed = row => fields.some(k => JSON.stringify(row[k]) !== JSON.stringify(base?.[k]));
+      source = changed(local) === changed(remote) ? chosen : changed(local) ? local : remote;
+    }
+    if (source === chosen) continue;
+    for (const k of [clock,...fields]) {
+      if (k in source) result[k] = source[k];
+      else delete result[k];
+    }
+  }
+  return result;
+}
+
+// Old daily totals are a shared baseline. New reviews increment one device only.
+function recordReview(day) {
+  const counts = day.reviewCounts ??= { legacy:day.reviews || 0 };
+  const id = deviceId();
+  counts[id] = (counts[id] || 0) + 1;
+  day.reviews = Object.values(counts).reduce((a,b) => a+b,0);
 }
 
 function mergePayload(base, remote, localData, firstSync) {
@@ -114,10 +154,11 @@ function mergePayload(base, remote, localData, firstSync) {
   const merged = { level: localData.level, cards: [], words: [], days: {} };
 
   for (const type of ['cards', 'words']) {
+    const itemKey = type === 'cards' ? cardSyncKey : x => syncWordKey(x.w);
     const localItems = localData[type] || [];
-    const baseItems = new Map((baseDb[type] || []).map(x => [syncWordKey(x.w), x]));
-    const localMap = new Map(localItems.map(x => [syncWordKey(x.w), x]));
-    const remoteMap = new Map((remoteDb?.[type] || []).map(x => [syncWordKey(x.w), x]));
+    const baseItems = new Map((baseDb[type] || []).map(x => [itemKey(x), x]));
+    const localMap = new Map(localItems.map(x => [itemKey(x), x]));
+    const remoteMap = new Map((remoteDb?.[type] || []).map(x => [itemKey(x), x]));
     const keys = new Set([...baseItems.keys(), ...localMap.keys(), ...remoteMap.keys(), ...Object.keys(syncStore.deleted[type]), ...Object.keys(remoteDeleted[type] || {})]);
     for (const key of keys) {
       const b = baseItems.get(key), l0 = localMap.get(key), r0 = remoteMap.get(key);
@@ -141,6 +182,7 @@ function mergePayload(base, remote, localData, firstSync) {
         delete syncStore.deleted[type][key];
         const added = [l, r, b].map(item => item?.addedAt).filter(t => t > 0);
         if (added.length) chosen.addedAt = Math.min(...added);
+        if (type === 'cards' && l && r) chosen = mergeCard(chosen,l,r,b);
         merged[type].push(chosen);
       } else {
         const time = Math.max(localDel, remoteDel);
@@ -150,7 +192,7 @@ function mergePayload(base, remote, localData, firstSync) {
     }
   }
 
-  // Practice days are additive: completed skills are a union, reviews keep the higher count.
+  // Practice days are additive: completed skills are a union, reviews use per-device counters.
   const dayKeys = new Set([...Object.keys(baseDb.days || {}), ...Object.keys(localData.days || {}), ...Object.keys(remoteDb?.days || {})]);
   for (const key of dayKeys) {
     const b = baseDb.days?.[key], l = localData.days?.[key], r = remoteDb?.days?.[key];
@@ -167,6 +209,16 @@ function mergePayload(base, remote, localData, firstSync) {
       };
     } else day ||= l || r || b;
     if (!day) continue;
+    day = {...day};
+    if (l?.reviewCounts || r?.reviewCounts) {
+      const counts = {};
+      for (const row of [l,r]) {
+        for (const [id,n] of Object.entries(row?.reviewCounts || {legacy:row?.reviews || 0}))
+          counts[id] = Math.max(counts[id] || 0,n);
+      }
+      day.reviewCounts = Object.fromEntries(Object.entries(counts).sort());
+      day.reviews = Object.values(counts).reduce((a,b) => a+b,0);
+    }
     if (localChanged) day.u = now;
     day = { done: [], reviews: 0, notes: {}, ...day };
     merged.days[key] = day;
@@ -178,6 +230,15 @@ function mergePayload(base, remote, localData, firstSync) {
   merged.writing = mergeWriting(firstSync ? {} : baseDb.writing, localData.writing, remoteDb?.writing);
   merged.vocabEdits = mergeVocabEdits(baseDb.vocabEdits,remoteDb?.vocabEdits,localData.vocabEdits);
   merged.reviewStatus = mergeReviewStatus(baseDb.reviewStatus, remoteDb?.reviewStatus, localData.reviewStatus);
+  for (const card of merged.cards) {
+    if (!['Word','Expression'].includes(card.q)) continue;
+    const edit = merged.vocabEdits[card.vocabId || cardSyncKey(card)];
+    if (!edit) continue;
+    const {w,a,fa,e,eFa,at} = edit;
+    if (w !== card.w) Object.assign(card,{syncName:card.syncName || card.w,ipa:'',ipaTried:false});
+    Object.assign(card,{w,a:a || fa,fa,e,eFa,textAt:at,edited:true,source:null,machineTranslated:false,
+      q:w.includes(' ') ? 'Expression':'Word'});
+  }
   importPastReviews(merged);
   repairVocabulary(merged);
   return payloadFrom(merged, mergedDeleted, Math.max(syncStore.levelTime, remote?.levelTime || 0), now);
@@ -243,7 +304,7 @@ async function syncNow({ manual = false } = {}) {
     // remain the exact snapshot sent to GitHub until the next upload.
     const writing = mergeWriting(beforeUpload.writing || {}, db.writing, merged.db.writing);
     if (JSON.stringify(writing) !== JSON.stringify(merged.db.writing)) SYNC.queued = true;
-    const changed = ['cards','words','vocabEdits','reviewStatus'].some(k =>
+    const changed = ['cards','words','vocabEdits','reviewStatus','days'].some(k =>
       JSON.stringify(beforeUpload[k]) !== JSON.stringify(db[k]));
     if (changed) SYNC.queued = true;
     const latest = changed ? mergePayload({ ...merged, db:beforeUpload },merged,db,false).db : merged.db;
@@ -333,6 +394,9 @@ function initSync() {
     }
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+  addEventListener('focus', () => {
+    if (document.visibilityState === 'visible' && !SYNC.busy && Date.now()-SYNC.lastSync > 5000) syncNow();
+  });
   addEventListener('online', () => syncNow());
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
   if (syncConnected()) syncNow();
