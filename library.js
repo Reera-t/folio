@@ -356,6 +356,26 @@ function repairVocabulary(data) {
   for (const row of [...(data.words || []), ...data.cards]) {
     if (row.edited) continue;
     const key = normaliseTerm(row.w);
+    const previous = previousExpressions.get(key);
+    if (previous && (!row.q || ['Word','Expression'].includes(row.q))) {
+      const [meaning,fa] = manualMeanings.get(key);
+      const pair = knownExample(key);
+      const oldPair = previous.examples.find(([en,translation]) => en === row.e && (!row.eFa || row.eFa === translation));
+      if (oldPair && !row.customExampleFa && (expressionRevisions.get(key)?.[3] || lessonKeys.has(key)) &&
+          !sameSentence(pair[1],row.pickedFrom) && (row.e !== pair[1] || row.eFa !== pair[2])) {
+        row.e = pair[1];
+        row.eFa = pair[2];
+        changed = true;
+      }
+      if (!row.customAnswer && (row.a === previous.a || row.a === previous.fa) && row.a !== meaning) {
+        row.a = meaning;
+        changed = true;
+      }
+      if (!row.customFa && row.fa === previous.fa && row.fa !== fa) {
+        row.fa = fa;
+        changed = true;
+      }
+    }
     if (key === 'merely' && row.a === 'Wholly, entirely.') {
       row.a = 'Only or simply, without anything more.';
       changed = true;
@@ -387,6 +407,7 @@ function repairVocabulary(data) {
     }
   }
   for (const entry of data.words || []) {
+    if (entry.edited) continue;
     const key = normaliseTerm(entry.w);
     const match = studySense(key, entry.e);
     if (!match || sameSentence(match.pair[1],entry.pickedFrom)) continue;
@@ -564,17 +585,56 @@ for (const [w, fa, ex] of [...glossary.map(([w, fa]) => [w, fa, examples.get(w)]
 // Also index the expressions nested under other headwords. Preserve the
 // existing example and its matching translation as one unit.
 const expressionCatalog = new Map();
+const previousExpressions = new Map();
+function reviseExpression(v) {
+  const key = normaliseTerm(v.w);
+  const revision = expressionRevisions.get(key);
+  if (!revision) return;
+  const [meaning, fa, en, translation] = revision;
+  const model = ieltsExamples.get(key);
+  if (!previousExpressions.has(key)) {
+    previousExpressions.set(key, {a:v.note, fa:v.fa, examples:[v.ex.slice(1,3), ...(model ? [model] : [])]});
+  }
+  if (key === 'distinct advantages') previousExpressions.get(key).fa = 'مزایای خاص و متمایز';
+  v.note = meaning || v.note;
+  v.fa = fa || v.fa;
+  if (translation) {
+    v.ex = [v.ex[0], en || model?.[0] || v.ex[1], translation];
+    if (model) ieltsExamples.set(key, v.ex.slice(1));
+  }
+}
+
 for (const v of [...vocab, ...Array.from(groupedGlossary.values()).flat()]) {
   const key = normaliseTerm(v.w);
   const note = expressionGlosses.get(key);
   if (!note) continue;
   v.note ||= note;
+  reviseExpression(v);
   if (expressionCatalog.has(key)) continue;
   expressionCatalog.set(key,v);
-  if (!lessonKeys.has(key)) {
-    byTerm.set(key,v.ex);
-    manualMeanings.set(key,[note,v.fa,PRON[key]]);
+  if (reviewed.has(key) && previousExpressions.has(key)) {
+    previousExpressions.get(key).examples.push(reviewed.get(key).slice(1,3));
+    reviewed.set(key,v.ex);
   }
+  byTerm.set(key,v.ex);
+  manualMeanings.set(key,[v.note,v.fa,manualMeanings.get(key)?.[2] || PRON[key]]);
+}
+for (const v of vocab) {
+  v.phrases = v.phrases.map(([w,fa]) => [w,expressionRevisions.get(normaliseTerm(w))?.[1] || fa]);
+}
+
+// Starter cards predate the full expression lessons. Prefer the bilingual
+// lesson over the original short prompt, including after a sync.
+for (const key of ['keep track of','get the hang of','to weigh well in the mind']) {
+  const [note,fa,ipa] = manualMeanings.get(key);
+  const original = reviewed.get(key);
+  const entry = {w:key,note,fa,ex:original};
+  if (byTerm.has(key) && lessonKeys.has(key)) {
+    previousExpressions.set(key,{a:note,fa,examples:[original.slice(1)]});
+    entry.ex = byTerm.get(key);
+  } else reviseExpression(entry);
+  reviewed.set(key,entry.ex);
+  manualMeanings.set(key,[entry.note,entry.fa,ipa]);
 }
 
 // This synonym was attached to a secondary heading lost during grouping.

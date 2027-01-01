@@ -123,6 +123,33 @@ vm.runInContext(`(async()=>{
   assert(!repairVocabulary(db));
   assert(db.cards.every(c=>c.b===2 && c.d==='2031-01-01'));
   db.cards=[];
+  const expressions = [...expressionCatalog.values()].map(wordFields);
+  for (const w of ['expose to','get the hang of','keep track of','to weigh well in the mind']) {
+    const [a,fa] = manualMeanings.get(w);
+    expressions.push(wordFields({w,note:a,fa,ex:knownExample(w)}));
+  }
+  assert.equal(expressions.length,784);
+  assert.equal(new Set(expressions.map(item => item.e)).size,784);
+  const legacyCards = {words:[],cards:[]};
+  for (const {w,a,fa,e,eFa} of expressions) {
+    assert(a && persianText(fa) && e && persianText(eFa) && ipaFor(w),w);
+    const key = normaliseTerm(w), prior = previousExpressions.get(key);
+    if (!prior) continue;
+    for (const [en,translation] of prior.examples) {
+      legacyCards.cards.push({w,q:'Expression',a:prior.a,fa:prior.fa,e:en,eFa:translation,b:3,d:'2031-04-02'});
+    }
+  }
+  assert(repairVocabulary(legacyCards));
+  assert(!repairVocabulary(legacyCards));
+  for (const c of legacyCards.cards) {
+    const expected = expressions.find(f=>normaliseTerm(f.w)===normaliseTerm(c.w));
+    for (const key of ['a','fa','e','eFa']) assert.equal(c[key],expected[key],c.w+' '+key);
+    assert.equal(c.b,3);
+    assert.equal(c.d,'2031-04-02');
+  }
+  const customExpression = {w:'Peek at something',q:'Expression',edited:true,a:'My own wording',e:'My own example.'};
+  assert(!repairVocabulary({words:[],cards:[customExpression]}));
+  console.log('784 distinct bilingual expression examples, existing card upgrades and edit preservation passed');
   const originalWords = db.words;
   db.words = [...reviewed].slice(0, 33).map(([w, [,e,eFa]]) => ({w,e,eFa}));
   for (const item of allVocab()) {

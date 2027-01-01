@@ -18,7 +18,7 @@ const writingPractices = [
     'بنابراین بعید است کلاس‌های حضوری از میان بروند. دانشجوی پرستاری می‌تواند آناتومی را آنلاین بخواند، اما یادگیری نحوهٔ آرام کردن بیماری مضطرب به تمرین با دیگران نیاز دارد. دانشگاه‌ها به‌جای آنکه این دو روش را گزینه‌هایی رقیب بدانند، باید مشخص کنند کدام بخش‌های هر درس بیشترین بهره را از گرد هم آمدن دانشجویان می‌برند.']
   ],
   vocabulary: [
-    ['distinct advantages','مزایای خاص و متمایز','Small classes have distinct advantages for language learners.','کلاس‌های کم‌جمعیت برای زبان‌آموزان مزایای خاصی دارند.',"B2", "dɪˈstɪŋkt ədˈvɑːntɪdʒɪz"],
+    ['distinct advantages','مزایای مشخص و آشکار','Small classes have distinct advantages for language learners.','کلاس‌های کم‌جمعیت برای زبان‌آموزان مزایای خاصی دارند.',"B2", "dɪˈstɪŋkt ədˈvɑːntɪdʒɪz"],
     ['commute to campus','به دانشگاه رفت‌وآمد کردن','Many students commute to campus by train.','بسیاری از دانشجویان با قطار به دانشگاه رفت‌وآمد می‌کنند.',"B2", "kəˈmjuːt tə ˈkæmpəs"],
     ['progress at their own pace','با سرعت متناسب با توان خود پیش رفتن','Recorded lessons let beginners progress at their own pace.','درس‌های ضبط‌شده به مبتدیان اجازه می‌دهند با سرعت مناسب خود پیش بروند.',"B2", "prəˈɡres ət ðeər əʊn peɪs"],
     ['clarify misunderstandings','سوءتفاهم‌ها را برطرف کردن','A brief meeting helped clarify misunderstandings about the deadline.','جلسه‌ای کوتاه به رفع سوءتفاهم‌ها دربارهٔ مهلت تحویل کمک کرد.',"B2", "ˈklærɪfaɪ ˌmɪsʌndəˈstændɪŋz"]
