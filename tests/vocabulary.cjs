@@ -17,7 +17,7 @@ async function mock(url) {
     if (word === 'resiliant') status = 404;
     else data = [{word, meanings:[{definitions:[{definition:'Test definition', example:'We need a resilient system.'}]}]}];
   } else if (url.includes('datamuse')) data = [{word:'resilient'}];
-  else if (url.includes('mymemory')) data = {responseStatus:200,responseData:{translatedText:'نمونهٔ فارسی'}};
+  else if (url.includes('mymemory')) data = {responseStatus:200,responseData:{translatedText:url.endsWith('q=resilient') ? '' : 'نمونهٔ فارسی'}};
   else if (url.includes('tatoeba') && url.includes('lampstand')) {
     const base = {license:'CC BY 2.0 FR', owner:'Test'};
     data = {data:[{...base,id:1,text:'The lampstand was made of wood.',translations:[
@@ -41,7 +41,6 @@ const scripts = ['lessons.js','examples.js','extras.js','pron.js'].map(read).joi
 new vm.Script(html.split('<script>').pop().split('</script>')[0]);
 vm.runInContext(scripts,context);
 vm.runInContext(`(async()=>{
-  assert(spellButton('lighthouse').includes('Spell lighthouse aloud'));
   speak('lighthouse', {});
   assert.equal(speechSynthesis.last.lang,'en-GB');
   assert.equal(speechSynthesis.last.text,'lighthouse');
@@ -79,7 +78,7 @@ vm.runInContext(`(async()=>{
   for (const item of allVocab()) {
     const rendered = vocabEntry(item);
     assert(rendered.includes('lang="fa"') && rendered.includes('lang="en"'), item.w);
-    assert(rendered.includes('aria-label="Spell ') && rendered.includes('aria-label="Hear '), item.w);
+    assert(!rendered.includes('aria-label="Spell ') && rendered.includes('aria-label="Hear '), item.w);
     const ipa = ipaFor(item.w);
     assert(/^[/][^/<>]+[/]$/.test(ipa) && rendered.includes(ipa), item.w);
     assert.equal(ipaFor(item.w.toUpperCase().replaceAll("'", "’")), ipa);
@@ -100,6 +99,36 @@ vm.runInContext(`(async()=>{
   assert.equal(speechText('Slug (verb, informal)'), 'Slug');
   assert.equal(ipaFor('live up to expectations'), '/lɪv ʌp tuː ˌekspekˈteɪʃənz/');
   console.log(allVocab().length, 'rendered entries passed');
+  const personal = [...reviewed.keys()].slice(0,33).concat(['commute','although','distinct']);
+  db.words = personal.map(w => ({ w, auto:true, a:'old definition', fa:'تبدیل کردن',
+    e:knownExample(w)[1], eFa:knownExample(w)[2], issue:'Persian meaning unavailable.' }));
+  db.cards = db.words.map(m => ({...m,b:3,d:'2030-01-01'}));
+  assert(repairVocabulary(db));
+  assert(!repairVocabulary(db));
+  assert.equal(allVocab().length,754);
+  assert.equal(contextualGlosses.size,replacedGlosses.size);
+  assert.equal(vocab.find(v=>v.w==='Gut').fa.includes('شهودی'),true);
+  for (const entry of db.words) {
+    assert(entry.a !== 'old definition' && persianText(entry.fa) && entry.fa !== 'تبدیل کردن' && !entry.issue,entry.w);
+    const card = db.cards.find(c=>c.w===entry.w);
+    assert.equal(card.a,entry.a);
+    assert(card.b===3 && card.d==='2030-01-01' && cardExample(card).includes(entry.fa));
+  }
+  assert(wordRecord('commute').fa.includes('رفت‌وآمد'));
+  assert(wordRecord('distinct').fa.includes('واضح'));
+  const other = {w:'commute',e:'The judge may commute the sentence.',a:'Reduce a penalty.',auto:true};
+  const custom = {words:[{...other}],cards:[]};
+  repairVocabulary(custom);
+  assert.equal(custom.words[0].a,other.a);
+  assert.equal(custom.words[0].e,other.e);
+  setOffline(true);
+  for (const w of ['distinct','although','commute']) {
+    const lookup=await enrichWord(make(w));
+    assert(lookup.fa===wordRecord(w).fa && lookup.eFa && lookup.ipa && !lookup.issue);
+  }
+  setOffline(false);
+  console.log('754 entries including 36 personal meanings passed');
+  db.cards = [];
   db.words = originalWords;
   const legacy = {words:[{w:'merely',a:'Wholly, entirely.'}],cards:[]};
   assert(repairVocabulary(legacy));
@@ -122,6 +151,7 @@ vm.runInContext(`(async()=>{
   queueWord(registerWord(make('lampstand')).w);
   while(updatingWords) await new Promise(resolve=>setTimeout(resolve,5));
   assert(card.a && card.e && card.eFa);
+  assert.equal(wordRecord('resilient').fa,'نمونهٔ فارسی');
   assert.equal(card.e,'We need a resilient system.');
   assert(cardExample(card).includes('lang="fa"'));
   assert.equal(wordRecord('lampstand').source.length,2);

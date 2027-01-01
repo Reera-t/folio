@@ -18,7 +18,7 @@ const lib=read('library.js'), sync=read('sync.js');
 vm.runInContext(['lessons.js','examples.js','extras.js','pron.js'].map(read).join('\n') +
   lib.slice(0,lib.indexOf('/* ---------- Highlight')) +
   lib.slice(lib.indexOf('async function lookupJSON'),lib.indexOf('/* ---------- Back to top')) +
-  lib.slice(lib.indexOf('function spellButton'),lib.indexOf('let audio =')) +
+  lib.slice(lib.indexOf('function speakButton'),lib.indexOf('let audio =')) +
   sync.slice(0,sync.indexOf('function updateSyncUI')),ctx);
 vm.runInContext(`
   db.words=[{w:'rural'},{w:'Commute'}];

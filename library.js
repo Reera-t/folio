@@ -88,9 +88,106 @@ for (const [w, fa, level, ipa] of sentenceVocabulary) {
   vocab.push({ w, fa, ex, also: [], phrases: [] });
 }
 
+// Apply after grouping. The original glossary uses Persian text as a grouping key.
+const contextualGlosses = new Map([
+  ["Frolic", "با شادی جست‌وخیز کردن"],
+  ["Push through", "با وجود دشواری ادامه دادن و بر آن غلبه کردن"],
+  ["Serve as", "نقشِ چیزی را داشتن، در حکمِ چیزی بودن"],
+  ["Keep your head down", "از حاشیه دور ماندن، جلب توجه نکردن"],
+  ["Privilege", "امتیاز ویژه"],
+  ["Painfully slow", "به‌طرز آزاردهنده‌ای کند"],
+  ["Despondency", "دلسردی و ناامیدی شدید"],
+  ["Contribute to", "به تحقق چیزی کمک کردن"],
+  ["Entail", "در پی داشتن، مستلزم بودن"],
+  ["Sacrifice", "فداکاری، ازخودگذشتگی"],
+  ["In favour of", "در حمایت از، به نفعِ"],
+  ["Compromise (noun)", "مصالحه، توافقی با امتیازدهی دوطرفه"],
+  ["Reduce the risk of", "کاهش دادن خطرِ وقوع چیزی"],
+  ["Acquire", "به دست آوردن، به تملک درآوردن"],
+  ["Require + gerund", "نیاز به انجام کاری داشتن"],
+  ["Require someone to do something", "کسی را به انجام کاری ملزم کردن"],
+  ["Feel stagnant", "راکد به نظر رسیدن، حس رکود داشتن"],
+  ["Pending", "هنوز در انتظار تصمیم، نهایی‌نشده"],
+  ["Gut", "درونی، شهودی (در عبارت «حس درونی»)"],
+  ["Ridicule", "تمسخر، ریشخند"],
+  ["Call on", "از چیزی کمک گرفتن"],
+  ["Manipulate", "به‌طور حساب‌شده بر چیزی اثر گذاشتن، دست‌کاری کردن"],
+  ["Outline", "کلیات چیزی را بیان کردن"],
+  ["Tormenting", "عذاب دادن، ذهن کسی را آزار دادن"],
+  ["Untangle", "به مسئله‌ای پیچیده سر و سامان دادن"],
+  ["Blank expression", "چهرهٔ بی‌حالت"],
+  ["Sense of inadequacy", "احساس بی‌کفایتی"],
+  ["Emotional exposure", "آشکار شدن احساسات شخصی در برابر دیگران"],
+  ["Authenticity", "اصالت، واقعی بودن سند"],
+  ["Outrun", "سریع‌تر از چیزی پیش رفتن یا پخش شدن"],
+  ["Turn out", "سرانجام به شکلی خاص پیش رفتن، از آب درآمدن"],
+  ["Toughen", "سخت‌گیرانه‌تر کردن، تشدید کردن"],
+  ["Compulsive buying", "خرید وسواس‌گونه"],
+  ["Prove to be", "معلوم شدن، از آب درآمدن"],
+  ["Turnout (noun)", "میزان مشارکت رأی‌دهندگان"],
+  ["Integrity", "سلامت و درست‌کاری در یک فرایند"],
+  ["Tender", "مهرآمیز، مهربانانه"],
+  ["Clash", "تداخل زمانی، هم‌زمانی ناخواسته"],
+  ["Numb", "از شدت شوک کرخت و مبهوت"],
+  ["Miserably", "به‌شدت، به‌طرزی فاجعه‌بار"],
+  ["Absolutely miserable", "به‌شدت غمگین و درمانده"],
+  ["Gloomy", "تیره‌وتار، ناامیدکننده"],
+  ["Nudge", "کسی را به‌آرامی به سمتی سوق دادن"],
+  ["Prompt", "موجب شدن، باعث شدن"],
+  ["Urge", "مصرانه از کسی خواستن"],
+  ["Freeze in fear", "از ترس خشک شدن"],
+  ["Pin someone down", "کسی را وادار به دادن پاسخی مشخص کردن"],
+  ["Grasp", "درک، تسلط ذهنی بر یک موضوع"],
+  ["Absorb", "تحمل کردن، از پسِ زیان برآمدن"],
+  ["On parade", "در حال رژه"],
+  ["Devotion", "دلبستگی و تعهد عمیق"],
+  ["Contend", "استدلال کردن، بر این باور بودن"],
+  ["Contention", "ادعا، نظر مستدل"],
+  ["Squander", "هدر دادن، به باد دادن"],
+  ["Misuse", "سوءاستفاده، استفادهٔ نادرست"],
+  ["Deplete", "ذخیرهٔ چیزی را کاهش دادن یا تمام کردن"],
+  ["Ruthless", "بی‌گذشت، سخت‌گیر"],
+  ["Brutally", "به‌شدت، به‌طرزی بی‌پرده (دربارهٔ صراحت کلام)"],
+  ["Relentlessly", "بی‌وقفه، بدون توقف"],
+  ["Captivated", "مجذوب یا مسحور کرد"],
+  ["Play a role", "نقش داشتن، مؤثر بودن"],
+  ["Rehearse", "برای اجرا تمرین کردن"],
+  ["Improvise", "بداهه اجرا کردن"],
+  ["Willingness to take risks", "تمایل به پذیرفتن خطر"],
+  ["Cram", "در فرصت کوتاه پیش از امتحان فشرده درس خواندن"],
+  ["Congested", "پرترافیک، پرازدحام"],
+  ["Take intellectual risks", "در طرح اندیشه‌های تازه خطر کردن"],
+  ["Stereotype", "کلیشه، تصور قالبی"],
+  ["Seamless", "یکپارچه و هماهنگ، بدون گسست"],
+  ["Frictionless", "آسان و بی‌دردسر"],
+  ["Content", "راضی، خشنود"],
+  ["Be struck by something", "توجه کسی به چیزی جلب شدن"],
+  ["Output", "میزان تولید"],
+  ["Brownie points", "امتیاز غیررسمی برای جلب رضایت دیگران"],
+  ["What purpose does it serve?", "چه فایده‌ای دارد؟"],
+  ["Make an assumption", "چیزی را بدون اطمینان فرض کردن"],
+  ["Academic conformity", "همرنگی با هنجارهای محیط دانشگاهی"],
+  ["potential", "استعداد و توان بالقوه"],
+  ["conventional", "رایج، متداول"],
+  ["prospect", "چشم‌انداز، امید به وقوع چیزی"],
+  ["exposure", "آشکار شدن احساسات شخصی"],
+  ["expense", "زیان، هزینه‌ای که کسی متحمل می‌شود"],
+]);
+const replacedGlosses = new Map();
+for (const item of vocab) {
+  const fa = contextualGlosses.get(item.w);
+  if (!fa) continue;
+  replacedGlosses.set(normaliseTerm(item.w), [item.fa, fa]);
+  item.fa = fa;
+}
+
 function cardExample(c, showLevel = false) {
   const item = knownExample(c.w);
-  if (!c.e || c.e === item?.[1]) return exampleHTML(c.w, showLevel, item);
+  if (!c.e || c.e === item?.[1]) {
+    const fa = studySense(normaliseTerm(c.w), c.e)?.sense[1];
+    const gloss = fa && fa !== c.a ? `<p class="fa" lang="fa" dir="rtl">${esc(fa)}</p>` : '';
+    return gloss + exampleHTML(c.w, showLevel, item);
+  }
   const pair = sentences.find(x => x[1] === c.e);
   return exampleHTML(c.w, false, ['New', c.e, pair?.[2] || c.eFa || '', c.source, c.machineTranslated]);
 }
@@ -150,8 +247,35 @@ const exampleSenses = new Map([
   ['grounds', ['Reasons for a belief, decision or action.', 'دلایل، مستندات']],
   ['advocate', ['To publicly support a course of action.', 'حمایت کردن، طرفداری کردن']],
   ['debate', ['To discuss different sides of a question.', 'بحث و مناظره کردن']],
+  ['accusation', ['A claim that someone has done something wrong.', 'اتهام']],
+  ['corroborate', ['To support an account with further evidence.', 'با شواهد بیشتر تأیید کردن']],
+  ['feasible', ['Possible to do in practice.', 'عملی، امکان‌پذیر']],
+  ['jeopardise', ['To put something at risk.', 'به خطر انداختن']],
+  ['appraiser', ['Someone who estimates the value of an object.', 'کارشناس ارزیابی ارزش یا قیمت']],
+  ['recognise', ['To identify something you have seen before.', 'بازشناختن، تشخیص دادن']],
+  ['merely', ['Only or simply, without anything more.', 'فقط، صرفاً']],
+  ['conform', ['To meet a rule or standard.', 'مطابقت داشتن با، مطابق بودن با']],
+  ['gradually', ['Little by little over time.', 'به‌تدریج، کم‌کم']],
+  ['consistent', ['Regular and sustained over time.', 'منظم و مستمر']],
+  ['commute', ['The regular journey between home and work.', 'رفت‌وآمد روزانه بین خانه و محل کار']],
+  ['although', ['Used to introduce a fact that contrasts with the main point.', 'اگرچه، با اینکه']],
+  ['distinct', ['Clear enough to be heard easily.', 'واضح، رسا']],
   ['eventually', ['In the end, often after a long time.', 'سرانجام، بالاخره']]
 ]);
+// Keep additions separate from the dated study snapshot used by vocabOrder.
+byTerm.set('commute', examples.get("Drain someone's energy"));
+byTerm.set('although', examples.get('Rewarding'));
+byTerm.set('distinct', ['B2', 'Her voice was distinct despite the heavy traffic.',
+  'با وجود سروصدای ترافیک سنگین، صدایش به‌وضوح شنیده می‌شد.']);
+Object.assign(PRON, { commute: '/kəˈmjuːt/', although: '/ɔːlˈðəʊ/', distinct: '/dɪˈstɪŋkt/' });
+
+function studySense(key, sentence) {
+  const sense = manualMeanings.get(key) || exampleSenses.get(key);
+  if (!sense) return;
+  const pair = knownExample(key);
+  if (pair && (!sentence || sentence === pair[1])) return { pair, sense };
+}
+
 function repairVocabulary(data) {
   let changed = false;
   const originals = new Map();
@@ -184,39 +308,47 @@ function repairVocabulary(data) {
   }
   for (const entry of data.words || []) {
     const key = normaliseTerm(entry.w);
-    const pair = reviewed.get(key);
-    if (!pair || entry.eFa === pair[2] || (entry.auto && entry.e && entry.e !== pair[1])) continue;
+    const match = studySense(key, entry.e);
+    if (!match) continue;
+    const { pair, sense } = match;
+    const updates = { e: pair[1], eFa: pair[2], fa: sense[1] };
+    if (!entry.customAnswer) updates.a = sense[0];
+    if (entry.unverifiedMeaning) updates.unverifiedMeaning = false;
+    if (entry.machineTranslated) updates.machineTranslated = false;
+    if (entry.issue) updates.issue = '';
+    if (entry.suggestion) updates.suggestion = '';
+    if (sense.length > 2 || entry.ipa) updates.ipaTried = true;
+    if (sense[2]) updates.ipa = sense[2];
+    if (Object.keys(updates).every(k => entry[k] === updates[k])) continue;
     originals.set(key, { ...entry });
-    entry.e = pair[1];
-    entry.eFa = pair[2];
-    const meaning = manualMeanings.get(key);
-    if (exampleSenses.has(key)) [entry.a, entry.fa] = exampleSenses.get(key);
-    if (meaning) {
-      [entry.a, entry.fa, entry.ipa] = meaning;
-      entry.ipaTried = true;
-    }
+    Object.assign(entry, updates);
     changed = true;
   }
   for (const card of data.cards) {
     const key = normaliseTerm(card.w);
     const item = knownExample(card.w);
-    if (!item || (card.eFa && !originals.has(key))) continue;
-    const meaning = manualMeanings.get(key);
+    if (!item) continue;
     const original = originals.get(key);
-    const sense = meaning || exampleSenses.get(key);
-    if (sense && original && (card.a === original.a || card.a === original.fa)) {
-      card.a = sense[card.a && card.a === original.fa ? 1 : 0];
-      changed = true;
-    } else if (meaning && (!card.a || card.a === 'به خوبی در ذهن بسنجید')) {
-      card.a = meaning[0];
+    const starter = seed.some(([, w, , e]) => w === card.w && e === card.e);
+    if (card.e && card.e !== item[1] && card.e !== original?.e && !starter) continue;
+    const replaced = replacedGlosses.get(key);
+    if (replaced && card.a === replaced[0]) {
+      card.a = replaced[1];
       changed = true;
     }
-    const starter = seed.some(([, w, , e]) => w === card.w && e === card.e);
-    if (!card.e || card.e === original?.e || starter) {
-      if (card.e !== item[1]) {
-        card.e = item[1];
-        changed = true;
-      }
+    const sense = studySense(key, item[1])?.sense;
+    if (sense && (!card.a || card.a === original?.a || card.a === original?.fa || card.a === 'به خوبی در ذهن بسنجید')) {
+      const answer = sense[card.a && card.a === original?.fa ? 1 : 0];
+      if (card.a !== answer) { card.a = answer; changed = true; }
+    }
+    if (sense && card.eFa !== item[2]) {
+      card.eFa = item[2];
+      card.machineTranslated = false;
+      changed = true;
+    }
+    if (card.e !== item[1]) {
+      card.e = item[1];
+      changed = true;
     }
   }
   return changed;
@@ -257,7 +389,7 @@ function vocabOrder(v) {
 function allVocab() {
   const personal = new Set(myWords().map(m => normaliseTerm(m.w)));
   const added = myWords().map(m => ({
-    w: m.w, fa: m.fa, note: m.a, addedAt: m.addedAt, mine: true, also: [], phrases: [],
+    w: m.w, fa: m.fa, note: m.a, unverifiedMeaning: m.unverifiedMeaning, addedAt: m.addedAt, mine: true, also: [], phrases: [],
     ex: m.e ? [studyLevels.get(normaliseTerm(m.w)) || byTerm.get(normaliseTerm(m.w))?.[0] || 'New',
       m.e, m.eFa, m.source, m.machineTranslated] : knownExample(m.w)
   }));
@@ -423,9 +555,10 @@ function vocabEntry(v) {
   const reviewed = isReviewed(v.w);
   const level = v.ex && v.ex[0] !== 'New' ? levelBadge(v.ex[0]) : '', ipa = ipaFor(v.w);
   return `<article class="entry">
-    <div class="entry-head"><span class="word" dir="auto">${esc(v.w)}</span>${ipa ? `<span class="ipa" lang="en-fonipa">${esc(ipa)}</span>` : ''}${speakButton(v.w)}${spellButton(v.w)}${level}</div>
+    <div class="entry-head"><span class="word" dir="auto">${esc(v.w)}</span>${ipa ? `<span class="ipa" lang="en-fonipa">${esc(ipa)}</span>` : ''}${speakButton(v.w)}${level}</div>
     ${toggleButton(v.w, v.fa || v.note || 'Add a meaning', v.w.includes(' ') ? 'Expression' : 'Word', v.ex?.[1])}
     ${v.fa ? `<span class="fa" lang="fa" dir="rtl">${esc(v.fa)}</span>` : ''}
+    ${v.unverifiedMeaning ? '<small>Automatic lookup · Check meaning in context</small>' : ''}
     ${v.note ? `<p class="answer">${esc(v.note)}</p>` : v.mine ? '<p class="answer">Waiting for an update</p>' : ''}
     ${v.also.length ? `<p class="also">Also: ${esc(v.also.join(', '))}</p>` : ''}
     ${v.phrases.length ? `<details class="phrases"><summary>${v.phrases.length} related phrase${v.phrases.length === 1 ? '' : 's'}</summary><ul>${v.phrases.map(([w, fa]) => `<li><span dir="auto">${esc(w)}</span>${fa ? `<span lang="fa" dir="rtl">${esc(fa)}</span>` : ''}</li>`).join('')}</ul></details>` : ''}
@@ -466,7 +599,7 @@ function sentenceEntry({w, samples}) {
   const entry = wordRecord(w) || vocab.find(v => normaliseTerm(v.w) === w);
   const ipa = ipaFor(w);
   return `<article class="entry">
-    <div class="entry-head"><span class="word">${esc(w)}</span>${ipa ? `<span class="ipa">${esc(ipa)}</span>` : ''}${speakButton(w)}${spellButton(w)}</div>
+    <div class="entry-head"><span class="word">${esc(w)}</span>${ipa ? `<span class="ipa">${esc(ipa)}</span>` : ''}${speakButton(w)}</div>
     ${entry ? toggleButton(entry.w, entry.fa || entry.a || '', 'Word', entry.e || entry.ex?.[1]) :
       `<button class="btn btn-quiet btn-sm" type="button" data-word="${attr(w)}" onclick="saveSentenceWord(this)">Add to vocabulary</button>`}
     ${entry?.fa ? `<span class="fa" lang="fa" dir="rtl">${esc(entry.fa)}</span>` : ''}
@@ -481,6 +614,7 @@ function saveSentenceWord(button) {
   if (!sample || wordRecord(word)) return;
   const [, e, eFa, source, machineTranslated] = sample;
   myWords().unshift({ addedAt: Date.now(), w: word, a: '', fa: '', e, eFa, source, machineTranslated, auto: true });
+  repairVocabulary(db);
   save();
   refreshCounts();
   searchLibrary(pageOffset);
@@ -512,7 +646,7 @@ function lessonEntry([q, a, i, j]) {
 function cardEntry(c) {
   return `<article class="entry">
     <div class="entry-head"><span class="chip">${esc(c.q)}</span><span>Box ${c.b}</span><span>${c.d <= date() ? 'Due today' : 'Due ' + fmtDate(c.d)}</span></div>
-    <div class="entry-head"><span class="word" dir="auto">${esc(c.w)}</span>${ipaFor(c.w) ? `<span class="ipa" lang="en-fonipa">${esc(ipaFor(c.w))}</span>` : ''}${speakButton(c.w)}${spellButton(c.w)}</div>
+    <div class="entry-head"><span class="word" dir="auto">${esc(c.w)}</span>${ipaFor(c.w) ? `<span class="ipa" lang="en-fonipa">${esc(ipaFor(c.w))}</span>` : ''}${speakButton(c.w)}</div>
     <p class="answer" dir="auto">${c.a ? esc(c.a) : '<span class="muted">Meaning pending: press Update above to fetch it.</span>'}</p>
     ${cardExample(c)}
     <div class="entry-actions"><button type="button" class="btn btn-quiet btn-sm" onclick="add(${db.cards.indexOf(c)})">Edit</button></div>
@@ -576,7 +710,7 @@ function registerWord(card) {
   }
   let entry = wordRecord(card.w);
   if (!entry) {
-    entry = { addedAt: Date.now(), w: card.w, a: card.a, fa: '', e: card.e, auto: true };
+    entry = { addedAt: Date.now(), w: card.w, a: card.a, customAnswer: !!card.a, fa: '', e: card.e, auto: true };
     myWords().unshift(entry);
   } else if (card.e && card.e !== entry.e) {
     Object.assign(entry, { e: card.e, eFa: '', source: null, auto: true });
@@ -601,8 +735,11 @@ function sourceHTML(source) {
 const persianText = s => typeof s === 'string' && /[آ-ی]/.test(s);
 async function translateFa(text) {
   const result = await lookupJSON('https://api.mymemory.translated.net/get?langpair=en%7Cfa&q=' + encodeURIComponent(text));
-  const fa = result.data?.responseData?.translatedText;
-  return result.data?.responseStatus == 200 && persianText(fa) ? fa.trim() : '';
+  if (result.data?.responseStatus != 200) return '';
+  const fa = result.data.responseData?.translatedText;
+  if (persianText(fa)) return fa.trim();
+  const match = result.data.matches?.find(x => x.segment === text && persianText(x.translation));
+  return match?.translation.trim() || '';
 }
 function usableSentence(s, word) {
   return typeof s === 'string' && s.length <= 220 && s.trim().split(/\s+/).length >= 4 &&
@@ -626,28 +763,43 @@ async function corpusExample(word) {
 
 async function enrichWord(m) {
   const key = normaliseTerm(m.w), q = encodeURIComponent(key);
+  const curated = studySense(key, m.e);
+  if (curated) {
+    const { pair, sense } = curated;
+    m.a ||= sense[0];
+    m.fa = sense[1];
+    m.e = pair[1];
+    m.eFa = pair[2];
+    m.machineTranslated = false;
+    m.ipa ||= PRON[key] || sense[2] || '';
+    if (m.ipa || sense.length > 2) return Object.assign(m, { ipaTried: true, issue: '', suggestion: '' });
+  }
   const exact = knownExample(key);
   const local = exact || sentences.find(x => usableSentence(x[1], key));
   const issues = [];
   m.suggestion = '';
   m.ipa ||= PRON[key] || '';
   const [dict, wiki, fa] = await Promise.all([
-    !m.a || (!m.e && !local) ? lookupJSON('https://api.dictionaryapi.dev/api/v2/entries/en/' + q) : null,
+    !m.a || (!m.e && !local) || (!m.fa && !m.customAnswer) ? lookupJSON('https://api.dictionaryapi.dev/api/v2/entries/en/' + q) : null,
     m.ipa || m.ipaTried ? null : getJSON('https://en.wiktionary.org/w/api.php?action=parse&prop=wikitext&format=json&formatversion=2&origin=*&page=' + q),
     m.fa || translateFa(m.w)
   ]);
   m.fa = fa;
   const entries = Array.isArray(dict?.data) ? dict.data.filter(x => normaliseTerm(x.word || '') === key) : [];
   const defs = entries.flatMap(x => x.meanings || []).flatMap(x => x.definitions || []).filter(x => x?.definition);
-  const matching = defs.find(d => usableSentence(d.example, key));
+  const matching = defs.find(d => m.e ? d.example === m.e : usableSentence(d.example, key));
   // Only a dictionary's own example establishes a specific sense.
-  const senses = [...new Set(defs.map(d => d.definition))].slice(0, 3);
-  m.a ||= !m.e && !local && matching ? matching.definition :
-    senses.length > 1 ? senses.map((d, i) => (i + 1) + '. ' + d).join('\n') : senses[0] || '';
+  if (!m.e && !exact && matching) m.e = matching.example;
+  const paired = matching && m.e === matching.example;
+  m.a ||= (paired ? matching.definition : defs[0]?.definition) || '';
+  // A translated definition can recover a failed one-word lookup.
+  if (!m.fa && !m.customAnswer && (paired || defs.length === 1)) {
+    m.fa = await translateFa(paired ? matching.definition : defs[0].definition);
+  }
+  if (m.auto && !curated && m.fa) m.unverifiedMeaning = true;
   m.ipa ||= ipaFromWikitext(wiki?.parse?.wikitext || '') || entries[0]?.phonetic || '';
   m.ipaTried = !!(wiki || m.ipa);
   if (!m.e && local) [, m.e, m.eFa] = local;
-  if (!m.e && matching) m.e = matching.example;
   if (!m.e && m.auto) Object.assign(m, await corpusExample(key));
   if (!m.a && m.e && m.fa && (exact || m.source || local || key.includes(' ') && containsTerm(m.e, key))) m.a = m.fa;
   if (!m.a || (dict?.status === 404 && !m.e)) {
@@ -734,7 +886,7 @@ async function updateWords(retry = false, automatic = false) {
       const result = await enrichWord({ ...snapshot });
       const current = wordRecord(key);
       if (!current || current.e !== snapshot.e || pendingWords.has(key)) continue;
-      for (const field of ['a','fa','e','eFa','ipa','ipaTried','source','machineTranslated','issue','suggestion']) {
+      for (const field of ['a','fa','e','eFa','ipa','ipaTried','source','machineTranslated','unverifiedMeaning','issue','suggestion']) {
         if (current[field] === snapshot[field] && field in result) current[field] = result[field];
       }
       for (const c of db.cards.filter(c => normaliseTerm(c.w) === key)) {
@@ -804,10 +956,6 @@ addEventListener('hashchange', () => setTimeout(updateScrollNav, 0));
 
 /* ---------- Pronunciation audio: a British recording where Wiktionary has one, otherwise British text-to-speech ---------- */
 const TTS = 'speechSynthesis' in window;
-function spellButton(text) {
-  if (!TTS || !/[a-z]/i.test(text)) return '';
-  return `<button type="button" class="btn btn-quiet btn-sm" data-w="${attr(text)}" onclick="speak(this.dataset.w.toUpperCase().replace(/[^A-Z ]/g, '').split('').join(', '), this)" aria-label="Spell ${attr(text)} aloud">Spell</button>`;
-}
 function speakButton(text) {
   const key = String(text || '').trim().toLowerCase();
   if (!key || (!TTS && !AUDIO[key])) return '';
