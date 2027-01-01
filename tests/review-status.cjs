@@ -16,13 +16,17 @@ const ctx = vm.createContext({
   window:{addEventListener(){}}
 });
 const lib=read('library.js'), sync=read('sync.js');
-vm.runInContext(['lessons.js','examples.js','extras.js','pron.js','writing.js'].map(read).join('\n') +
+vm.runInContext(['glossary.js','examples.js','extras.js','pron.js','writing.js'].map(read).join('\n') +
   lib.slice(0,lib.indexOf('/* ---------- Highlight')) +
   lib.slice(lib.indexOf('async function lookupJSON'),lib.indexOf('/* ---------- Back to top')) +
   lib.slice(lib.indexOf('function speakButton'),lib.indexOf('let audio =')) +
   sync.slice(0,sync.indexOf('function updateSyncUI')),ctx);
 vm.runInContext(`
-  scope.value='5';
+  assert.deepEqual(scopes.map(([name])=>name),['Vocabulary','Grammar','Cards','Writing Practices']);
+  scope.value='2';
+  searchLibrary();
+  assert(!fields.filterLevel.hidden);
+  scope.value='3';
   for(const q of ['online learning','پرستار']) {
     fields.query.value=q;
     searchLibrary();

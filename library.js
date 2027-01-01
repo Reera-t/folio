@@ -242,25 +242,6 @@ function exampleHTML(word, showLevel = false, given) {
   return `<section class="example">${showLevel && level !== 'New' ? levelBadge(level) : ''}<p lang="en" dir="ltr">${esc(en)}</p>${fa ? `<p lang="fa" dir="rtl">${esc(fa)}</p>` : ''}${machine ? '<small>Machine translation</small>' : ''}${sourceHTML(source)}</section>`;
 }
 
-/* ---------- Lessons: titles, and the speaking transcript shown as one conversation ---------- */
-const TRANSCRIPT = lessons.findIndex(l => l.title === 'IELTS Speaking Exercise Introduction');
-const exchanges = lessons.flatMap(({ rows }, i) => i === TRANSCRIPT
-  ? [['Speaking practice conversation', '', i, -1]]
-  : rows.map(([q, ...rest], j) => [q, rest.join(' '), i, j]));
-
-// A short title: the answer's own heading if it has one, otherwise the learner's question cleaned up.
-function lessonTitle(i, j) {
-  const [q, ...rest] = lessons[i].rows[j], a = rest.join('\n');
-  const heading = a.match(/^## (.+?)(?: —| \/)/m);
-  if (heading) return heading[1].replace(/\*\*/g, '').trim();
-  const mean = q.match(/^what(?:'s| is) the meaning of ["“']?(.+?)["”']?(?: in \w+)?\??$/i) || q.match(/^what (?:does|do) ["“']?(.+?)["”']? mean(?: in \w+)?\??$/i);
-  if (mean) return mean[1].trim();
-  const meta = /^(what does this mean\??|what'?s the meaning of|meaning of|meaning\??|explain the grammar( which is used here)?|provide a sample sentence( please)?|(please )?correct (this|these|the) (sentence|paragraph|sentences)s?:?|please (correct|explain)[^:]*:?|could you (explain|correct)[^:]*:?)\s*/i;
-  const lines = q.split('\n').map(s => s.trim()).filter(s => s && !/^[⭐🎧📝✅❌]/.test(s) && !meta.test(s));
-  let t = (lines[0] || q || '').replace(meta, '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().replace(/^["“]|["”]$/g, '').split(' — ')[0].trim();
-  if (t.length > 60) t = t.slice(0, 57).replace(/[,;:.]\s*$/, '') + '…';
-  return t || `Lesson ${j + 1}`;
-}
 // Repair imported dictionary entries without resetting review schedules or custom card text.
 const manualMeanings = new Map([
   ['intentionally', ['On purpose, rather than by accident.', 'عمداً، از روی قصد', '/ɪnˈtenʃənəli/']],
@@ -489,7 +470,7 @@ function vocabularyResults(matches) {
   const filter = document.querySelector('input[name="review-filter"]:checked').value;
   return filterVocab(entries, filter).map(v => () => vocabEntry(v));
 }
-const scopes = [['Vocabulary', () => allVocab().length], ['Grammar', () => grammar.length], ['Lessons', () => exchanges.length], ['Cards', () => activeCards().length], ['Sentence words', () => sentenceIndex().length], ['Writing Practices', () => writingPractices.length]];
+const scopes = [['Vocabulary', () => allVocab().length], ['Grammar', () => grammar.length], ['Cards', () => activeCards().length], ['Writing Practices', () => writingPractices.length]];
 
 function library() {
   const scope = pendingScope ?? 0;
@@ -525,10 +506,10 @@ function searchLibrary(offset = 0) {
   pageOffset = offset;
   $('vocab-filters').hidden = scope !== 0;
   if ($('writing-sync')) {
-    $('writing-sync').hidden = scope !== 5;
-    if (scope === 5) updateSyncUI();
+    $('writing-sync').hidden = scope !== 3;
+    if (scope === 3) updateSyncUI();
   }
-  $('filterLevel').hidden = scope === 1 || scope === 2 || scope >= 4;
+  $('filterLevel').hidden = scope === 1 || scope === 3;
   // Match English prefixes at word boundaries, including in sample sentences.
   const query = normaliseTerm(term);
   const match = (...parts) => {
@@ -543,9 +524,7 @@ function searchLibrary(offset = 0) {
   const list = [
     () => vocabularyResults(v => ok(v.ex?.[0]) && match(v.w, v.fa, v.note, ...v.also, ...v.phrases.flat(), ...(v.ex || []), ...Object.values(writingTerms.get(normaliseTerm(v.w)) || {}).flat())),
     () => [...grammar].reverse().filter(g => match(g[0], g[1], g[2], Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat(), ...Object.values(writingRules.get(g[0]) || {}).flat())).map(g => () => grammarEntry(g)),
-    () => [...exchanges].sort((a, b) => b[2] - a[2]).filter(([q, a]) => match(q, a)).map(x => () => lessonEntry(x)),
     () => activeCards().sort(newestFirst).filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c)),
-    () => sentenceIndex().filter(x => x.w.startsWith(query)).map(x => () => sentenceEntry(x)),
     () => writingPractices.filter(w => match(w.title, w.type, w.question, w.source, ...w.paragraphs.flat(),
       ...w.vocabulary.flat(), ...w.grammar.flat(), ...w.reuse.flat(), w.transfer, w.adapt)).map(w => () => writingEntry(w))
   ][scope]();
@@ -561,9 +540,9 @@ function searchLibrary(offset = 0) {
     : `<div class="pager"><span class="pginfo">${nf.format(list.length)} result${list.length === 1 ? '' : 's'}</span></div>`;
   // Background vocabulary sync must not replace a focused writing draft.
   const results = $('results');
-  if (scope === 5 && results.dataset?.writingQuery === query) return refreshWriting();
+  if (scope === 3 && results.dataset?.writingQuery === query) return refreshWriting();
   if (results.dataset) {
-    if (scope === 5) results.dataset.writingQuery = query;
+    if (scope === 3) results.dataset.writingQuery = query;
     else delete results.dataset.writingQuery;
   }
   results.innerHTML = list.length
@@ -637,49 +616,6 @@ function sentencePairs() {
   return rows;
 }
 
-let cachedIndex;
-function sentenceIndex() {
-  const signature = JSON.stringify([...myWords(), ...activeCards()].map(m => [m.e, m.eFa, m.source, m.machineTranslated]));
-  if (signature === cachedIndex?.signature) return cachedIndex.rows;
-  const index = new Map();
-  for (const sample of sentencePairs().values()) {
-    const words = normaliseTerm(sample[1]).match(/[\p{Script=Latin}]+(?:['-][\p{Script=Latin}]+)*/gu) || [];
-    for (const w of new Set(words)) {
-      if (!index.has(w)) index.set(w, { w, samples: [] });
-      index.get(w).samples.push(sample);
-    }
-  }
-  const rows = [...index.values()].sort((a, b) => a.w.localeCompare(b.w, 'en'));
-  cachedIndex = { signature, rows };
-  return rows;
-}
-
-function sentenceEntry({w, samples}) {
-  const entry = wordRecord(w) || vocab.find(v => normaliseTerm(v.w) === w);
-  const ipa = ipaFor(w);
-  return `<article class="entry">
-    <div class="entry-head"><span class="word">${esc(w)}</span>${ipa ? `<span class="ipa">${esc(ipa)}</span>` : ''}${speakButton(w)}</div>
-    ${entry ? toggleButton(entry.w, entry.fa || entry.a || '', 'Word', entry.e || entry.ex?.[1]) :
-      `<button class="btn btn-quiet btn-sm" type="button" data-word="${attr(w)}" onclick="saveSentenceWord(this)">Add to vocabulary</button>`}
-    ${entry?.fa ? `<span class="fa" lang="fa" dir="rtl">${esc(entry.fa)}</span>` : ''}
-    ${exampleHTML(w, false, samples[0])}
-    ${samples.length > 1 ? `<details><summary>${samples.length - 1} more examples</summary>${samples.slice(1).map(x => exampleHTML(w, false, x)).join('')}</details>` : ''}
-  </article>`;
-}
-
-function saveSentenceWord(button) {
-  const word = button.dataset.word;
-  const sample = sentenceIndex().find(x => x.w === word)?.samples[0];
-  if (!sample || wordRecord(word)) return;
-  const [, e, eFa, source, machineTranslated] = sample;
-  myWords().unshift({ addedAt: Date.now(), w: word, a: '', fa: '', e, eFa, source, machineTranslated, auto: true });
-  repairVocabulary(db);
-  save();
-  refreshCounts();
-  searchLibrary(pageOffset);
-  queueWord(word);
-}
-
 function grammarSamples(source) {
   if (Array.isArray(source)) return source;
   return [...sentencePairs().values()].filter(x => source.test(x[1])).slice(0, 2);
@@ -697,13 +633,6 @@ function grammarEntry([name, fa, note, source]) {
       ${exampleHTML('', false, writing.sample)}` : ''}
     ${found.filter(x => x[1] !== writing?.sample[1]).map(x => exampleHTML('', false, x)).join('')}
   </article>`;
-}
-
-function lessonEntry([q, a, i, j]) {
-  if (j < 0) return `<button type="button" class="entry entry-link" onclick="readLesson(${i},${j})"><span class="word">${esc(q)}</span><small class="muted">A ${lessons[i].rows.length}-turn speaking practice session, shown as a conversation</small></button>`;
-  const title = lessonTitle(i, j), first = q.split('\n')[0].trim();
-  const teaser = first.length > title.length + 15 ? `<small class="muted" dir="auto">${esc(first.slice(0, 90))}</small>` : '';
-  return `<button type="button" class="entry entry-link" onclick="readLesson(${i},${j})"><span class="word" dir="auto">${esc(title)}</span>${teaser}</button>`;
 }
 
 function cardEntry(c) {
@@ -1076,52 +1005,3 @@ function tts(text, on, off) {
   speechSynthesis.speak(u);
 }
 if (TTS) speechSynthesis.getVoices(); // Chrome loads voices asynchronously; ask for them early
-
-/* ---------- Lesson reader ---------- */
-const inline = t => esc(t.replace(/^#+ /, ''))
-  .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-  .replace(/https?:\/\/[\w./?%&=+#~-]+/g, url => `<a href="${url}" target="_blank" rel="noreferrer noopener">${url}</a>`);
-const lang = t => /[\u0600-\u06FF]/.test(t) ? 'fa' : 'en';
-function formatLesson(s) {
-  const out = [];
-  let rows = [];
-  const flushTable = () => {
-    if (!rows.length) return;
-    const cells = rows.map(line => line.split('|').slice(1, -1).map(c => c.trim()))
-      .filter(cells => cells.length && !cells.every(c => /^:?-+:?$/.test(c)));
-    if (cells.length) {
-      const [head, ...body] = cells;
-      out.push(`<table class="tbl"><thead><tr>${head.map(c => `<th dir="auto" lang="${lang(c)}">${inline(c)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td dir="auto" lang="${lang(c)}">${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
-    }
-    rows = [];
-  };
-  for (const line of s.split('\n')) {
-    if (line.startsWith('|')) { rows.push(line); continue; }
-    flushTable();
-    out.push(`<div dir="auto" lang="${lang(line)}" class="${line.startsWith('#') ? 'heading' : ''}">${inline(line) || '<br>'}</div>`);
-  }
-  flushTable();
-  return out.join('');
-}
-
-function readLesson(i, j) {
-  if (j < 0) return readTranscript(i);
-  const { rows } = lessons[i], [q, ...rest] = rows[j];
-  pop(lessonTitle(i, j), `<div class="dialog-body reader">
-    <p class="muted" style="margin:0 0 12px">Lesson ${j + 1} of ${rows.length}</p>
-    <p dir="auto" class="question"><b>${esc(q)}</b></p>
-    ${formatLesson(rest.join('\n\n'))}
-    <div class="actions" style="margin-top:24px">
-      ${j ? `<button type="button" class="btn btn-quiet" onclick="readLesson(${i},${j - 1})">Previous</button>` : ''}
-      ${j + 1 < rows.length ? `<button type="button" class="btn btn-primary" onclick="readLesson(${i},${j + 1})">Next</button>` : ''}
-    </div>
-  </div>`);
-}
-
-// The speaking-practice rows are dialogue turns: the learner's line, then the coach's reply.
-function readTranscript(i) {
-  const rows = lessons[i].rows.filter(([q]) => q && q.trim());
-  pop(`Speaking practice, ${rows.length} turns`, `<div class="dialog-body dialogue">${rows.map(([q, ...rest]) => `
-    <div class="turn me" dir="auto"><span class="who">You</span><p>${esc(q.trim())}</p></div>
-    <div class="turn coach"><span class="who">Coach</span><p dir="auto" lang="${lang(rest.join(' '))}">${inline(rest.join(' '))}</p></div>`).join('')}</div>`);
-}

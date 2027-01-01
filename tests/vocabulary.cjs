@@ -34,10 +34,10 @@ const context = vm.createContext({
   svg:String,icon:String, $:()=>null,
   document:{querySelector:()=>null,querySelectorAll:()=>[]}, esc:String, save(){}, toast(){}, seed:[], db:{cards:[],words:[]}
 });
-const scripts = ['lessons.js','examples.js','extras.js','pron.js','writing.js'].map(read).join('\n') +
+const scripts = ['glossary.js','examples.js','extras.js','pron.js','writing.js'].map(read).join('\n') +
   '\n' + library.slice(0,library.indexOf('/* ---------- Highlight')) +
   '\n' + library.slice(library.indexOf('async function lookupJSON'),library.indexOf('/* ---------- Back to top')) +
-  '\n' + library.slice(library.indexOf('const TTS ='),library.indexOf('/* ---------- Lesson reader'));
+  '\n' + library.slice(library.indexOf('const TTS ='));
 new vm.Script(html.split('<script>').pop().split('</script>')[0]);
 vm.runInContext(scripts,context);
 vm.runInContext(`(async()=>{
@@ -85,9 +85,6 @@ vm.runInContext(`(async()=>{
     const html = grammarEntry(matches[0]);
     for (const text of [row.origin,row.fa,row.note,...row.sample.slice(1)]) assert(text && html.includes(text),name);
   }
-  const index = sentenceIndex();
-  assert(index.length > 3000);
-  assert(index.find(x=>x.w==='imply').samples.every(x=>containsTerm(x[1],'imply')));
   const originalWords = db.words;
   db.words = [...reviewed].slice(0, 33).map(([w, [,e,eFa]]) => ({w,e,eFa}));
   for (const item of allVocab()) {
@@ -149,7 +146,7 @@ vm.runInContext(`(async()=>{
   assert(repairVocabulary(legacy));
   assert(legacy.words[0].a.startsWith('Only'));
   assert(!repairVocabulary(legacy));
-  console.log(vocab.length, 'headwords,', grammar.length, 'grammar patterns,', index.length, 'sentence words');
+  console.log(vocab.length, 'headwords,', grammar.length, 'grammar patterns,');
   if (live) {
     for (const w of ['resilient','lighthouse','ntentionally']) {
       const m=await enrichWord(make(w));

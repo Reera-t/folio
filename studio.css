@@ -743,7 +743,6 @@ dialog[open] { animation: dialog-in var(--dur) var(--ease-out); }
   from { opacity: 0; transform: translateY(10px) scale(0.985); }
 }
 dialog::backdrop { background: rgba(8, 14, 11, 0.5); backdrop-filter: blur(2px); }
-dialog:has(.reader) { width: min(800px, calc(100% - 24px)); }
 dialog:has(.flashcard) { width: min(560px, calc(100% - 24px)); }
 
 .dialog-head {
@@ -775,19 +774,6 @@ dialog:has(.flashcard) { width: min(560px, calc(100% - 24px)); }
 .form .example { margin: var(--sp-2) 0 var(--sp-5); }
 fieldset { border: 0; padding: 0; margin: 0 0 var(--sp-4); min-width: 0; }
 legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
-
-/* Reader */
-.reader { line-height: 1.7; overflow-wrap: anywhere; }
-.reader > small { display: block; margin-bottom: var(--sp-3); color: var(--ink-3); }
-.reader .question { padding: var(--sp-4); border-radius: var(--radius-md); background: var(--surface-2); white-space: pre-line; font-size: 17px; }
-.reader .heading { margin-top: var(--sp-5); font-weight: 650; font-size: 17px; color: var(--ink); }
-.reader .translation { padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
-.reader .translation:last-child { border-bottom: 0; }
-.reader a { overflow-wrap: anywhere; }
-.reader .tbl { width: 100%; margin: var(--sp-3) 0 var(--sp-5); border-collapse: collapse; font-size: 15px; line-height: 1.55; }
-.reader .tbl th, .reader .tbl td { padding: 8px 12px; border: 1px solid var(--line); text-align: start; vertical-align: top; }
-.reader .tbl th { background: var(--surface-2); font-weight: 600; color: var(--ink); }
-.reader .tbl tr:nth-child(even) td { background: var(--surface-2); }
 
 /* Import */
 .import-summary { margin-top: var(--sp-5); }
@@ -1009,7 +995,6 @@ main { max-width: 920px; margin: 0 auto; padding-inline: 24px; }
 .phrases ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 16px; }
 .phrases li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
 .phrases li [lang="fa"] { color: var(--ink-3); text-align: right; }
-.entry-link small { display: block; font-size: 13px; color: var(--ink-3); }
 
 /* British IPA beside a word */
 .ipa { font: 400 14px/1.45 var(--font-ui); color: var(--ink-3); white-space: normal; overflow-wrap: anywhere; max-width: 100%; direction: ltr; unicode-bidi: isolate; }
@@ -1024,16 +1009,8 @@ main { max-width: 920px; margin: 0 auto; padding-inline: 24px; }
 .speak .icon { width: 15px; height: 15px; }
 .face .speak { align-self: center; margin: 0; }
 
-/* Speaking transcript shown as a conversation */
-.dialogue { display: flex; flex-direction: column; gap: 10px; }
-.turn { max-width: 88%; padding: 10px 14px; border-radius: 16px; background: var(--surface-2); }
-.turn.me { align-self: flex-end; background: var(--brand-tint); border-bottom-right-radius: 6px; }
-.turn.coach { align-self: flex-start; border-bottom-left-radius: 6px; }
-.turn .who { display: block; margin-bottom: 2px; font-size: 11px; font-weight: 600; color: var(--ink-3); }
-.turn p { margin: 0; white-space: pre-line; line-height: 1.55; }
 .add-toggle { position: absolute; top: 14px; right: 14px; }
 .add-toggle[aria-pressed="true"] { background: var(--brand-tint); color: var(--brand-ink); }
-.entry-link { width: 100%; text-align: left; cursor: pointer; color: inherit; }
 .pager { margin: 8px 0 0; }
 
 /* Numbered pages */
