@@ -1,4 +1,7 @@
 // Each paragraph is paired with its Persian translation.
+// Vocabulary rows end with level and British IPA. Grammar rows include the
+// library pattern and translation of the sentence containing the quoted phrase.
+// Reusable expressions carry a function followed by a bilingual vocabulary row.
 const writingPractices = [
 {
   id: 'education', title: 'Will online learning replace classrooms?',
@@ -15,17 +18,17 @@ const writingPractices = [
     'بنابراین بعید است کلاس‌های حضوری از میان بروند. دانشجوی پرستاری می‌تواند آناتومی را آنلاین بخواند، اما یادگیری نحوهٔ آرام کردن بیماری مضطرب به تمرین با دیگران نیاز دارد. دانشگاه‌ها به‌جای آنکه این دو روش را گزینه‌هایی رقیب بدانند، باید مشخص کنند کدام بخش‌های هر درس بیشترین بهره را از گرد هم آمدن دانشجویان می‌برند.']
   ],
   vocabulary: [
-    ['distinct advantages','مزایای خاص و متمایز','Small classes have distinct advantages for language learners.','کلاس‌های کم‌جمعیت برای زبان‌آموزان مزایای خاصی دارند.'],
-    ['commute to campus','به دانشگاه رفت‌وآمد کردن','Many students commute to campus by train.','بسیاری از دانشجویان با قطار به دانشگاه رفت‌وآمد می‌کنند.'],
-    ['progress at their own pace','با سرعت متناسب با توان خود پیش رفتن','Recorded lessons let beginners progress at their own pace.','درس‌های ضبط‌شده به مبتدیان اجازه می‌دهند با سرعت مناسب خود پیش بروند.'],
-    ['clarify misunderstandings','سوءتفاهم‌ها را برطرف کردن','A brief meeting helped clarify misunderstandings about the deadline.','جلسه‌ای کوتاه به رفع سوءتفاهم‌ها دربارهٔ مهلت تحویل کمک کرد.']
+    ['distinct advantages','مزایای خاص و متمایز','Small classes have distinct advantages for language learners.','کلاس‌های کم‌جمعیت برای زبان‌آموزان مزایای خاصی دارند.',"B2", "dɪˈstɪŋkt ədˈvɑːntɪdʒɪz"],
+    ['commute to campus','به دانشگاه رفت‌وآمد کردن','Many students commute to campus by train.','بسیاری از دانشجویان با قطار به دانشگاه رفت‌وآمد می‌کنند.',"B2", "kəˈmjuːt tə ˈkæmpəs"],
+    ['progress at their own pace','با سرعت متناسب با توان خود پیش رفتن','Recorded lessons let beginners progress at their own pace.','درس‌های ضبط‌شده به مبتدیان اجازه می‌دهند با سرعت مناسب خود پیش بروند.',"B2", "prəˈɡres ət ðeər əʊn peɪs"],
+    ['clarify misunderstandings','سوءتفاهم‌ها را برطرف کردن','A brief meeting helped clarify misunderstandings about the deadline.','جلسه‌ای کوتاه به رفع سوءتفاهم‌ها دربارهٔ مهلت تحویل کمک کرد.',"B2", "ˈklærɪfaɪ ˌmɪsʌndəˈstændɪŋz"]
   ],
   grammar: [
-    ['making online learning','This participle clause gives the result of the whole preceding clause. The change in access made online learning more popular.','عبارت آغازشده با making نتیجهٔ کل جملهٔ پیش از خود را بیان می‌کند.'],
-    ['Although both approaches offer distinct advantages','Although introduces a concession. Follow the comma with your main claim and omit “but”.','با although امتیازی به دیدگاه مقابل می‌دهیم. بعد از ویرگول نظر اصلی را بدون but می‌آوریم.'],
-    ['learning to reassure an anxious patient takes practice','The entire -ing phrase is the subject. It names one activity, so the verb is singular, “takes”.','کل عبارت با learning نهاد جمله است و چون یک فعالیت را بیان می‌کند، فعل مفرد می‌آید.']
+    ['making online learning','This participle clause gives the result of the whole preceding clause. The change in access made online learning more popular.','عبارت آغازشده با making نتیجهٔ کل جملهٔ پیش از خود را بیان می‌کند.',"Result clause with comma + -ing", "پیشرفت سریع فناوری دیجیتال شیوهٔ دسترسی مردم به آموزش را دگرگون کرده و یادگیری آنلاین را به جایگزینی روزبه‌روز محبوب‌تر برای کلاس‌های سنتی تبدیل کرده است."],
+    ['Although both approaches offer distinct advantages','Although introduces a concession. Follow the comma with your main claim and omit “but”.','با although امتیازی به دیدگاه مقابل می‌دهیم. بعد از ویرگول نظر اصلی را بدون but می‌آوریم.',"Although + clause", "اگرچه هر دو روش مزایای خاص خود را دارند، به باور من آموزش سنتی همچنان نقشی اساسی خواهد داشت."],
+    ['learning to reassure an anxious patient takes practice','The entire -ing phrase is the subject. It names one activity, so the verb is singular, “takes”.','کل عبارت با learning نهاد جمله است و چون یک فعالیت را بیان می‌کند، فعل مفرد می‌آید.',"Gerund phrase as subject", "دانشجوی پرستاری می‌تواند آناتومی را آنلاین بخواند، اما یادگیری نحوهٔ آرام کردن بیماری مضطرب به تمرین با دیگران نیاز دارد."]
   ],
-  reuse: [['It is widely argued that…','Introduce a genuine debate'],['It is unlikely that…','Make a cautious prediction'],['Rather than viewing these as competing alternatives, …','Propose a way to combine two approaches']],
+  reuse: [['It is widely argued that…','Introduce a genuine debate',"بسیاری بر این باورند که", "It is widely argued that schools should teach financial literacy.", "بسیاری بر این باورند که مدارس باید سواد مالی آموزش دهند.", "C1", "ɪt ɪz ˈwaɪdli ˈɑːɡjuːd ðət"],['It is unlikely that…','Make a cautious prediction',"بعید است که", "It is unlikely that a single policy will solve the housing crisis.", "بعید است یک سیاست به‌تنهایی بحران مسکن را حل کند.", "B2", "ɪt ɪz ʌnˈlaɪkli ðət"],['Rather than viewing these as competing alternatives, …','Propose a way to combine two approaches',"به‌جای آنکه این‌ها را گزینه‌هایی رقیب بدانیم", "Rather than viewing these as competing alternatives, we could combine cycling and rail travel.", "به‌جای آنکه این دو را گزینه‌هایی رقیب بدانیم، می‌توانیم دوچرخه‌سواری و سفر با قطار را ترکیب کنیم.", "C1", "ˈrɑːðə ðən ˈvjuːɪŋ ðiːz əz kəmˈpiːtɪŋ ɔːlˈtɜːnətɪvz"]],
   transfer: 'Use “distinct advantages” to compare remote work with office work.',
   adapt: 'Could video consultations replace visits to a doctor? Identify one task that works online and one that requires physical presence.'
 },
@@ -45,17 +48,17 @@ const writingPractices = [
     'در نهایت، برنامه‌ریزی شخصی زمانی بیشترین اثر را دارد که افراد تا حدی بر وقت خود اختیار داشته باشند. برنامه‌های قابل پیش‌بینی و زمان‌های استراحت تضمین‌شده به کارکنان فرصتی واقعی برای حفظ بلندمدت عادت‌هایی می‌دهند که خود برگزیده‌اند.']
   ],
   vocabulary:[
-    ['put that knowledge into practice','آن دانش را به کار بستن','Trainees put that knowledge into practice in the workshop.','کارآموزان آن دانش را در کارگاه به کار می‌بندند.'],
-    ['in favour of','به نفعِ، به‌جای','The city abandoned the road project in favour of a railway.','شهر طرح جاده‌سازی را به نفع احداث راه‌آهن کنار گذاشت.'],
-    ['a brisk walk','پیاده‌روی تند','A brisk walk helps me concentrate.','پیاده‌روی تند به تمرکزم کمک می‌کند.'],
-    ['address the underlying problem','به مشکل اصلی رسیدگی کردن','Lower fares alone cannot address the underlying problem.','کاهش کرایه به‌تنهایی نمی‌تواند مشکل اصلی را حل کند.']
+    ['put that knowledge into practice','آن دانش را به کار بستن','Trainees put that knowledge into practice in the workshop.','کارآموزان آن دانش را در کارگاه به کار می‌بندند.',"B2", "pʊt ðæt ˈnɒlɪdʒ ˈɪntə ˈpræktɪs"],
+    ['in favour of','به نفعِ، به‌جای','The city abandoned the road project in favour of a railway.','شهر طرح جاده‌سازی را به نفع احداث راه‌آهن کنار گذاشت.',"B2", "ɪn ˈfeɪvər əv"],
+    ['a brisk walk','پیاده‌روی تند','A brisk walk helps me concentrate.','پیاده‌روی تند به تمرکزم کمک می‌کند.',"B2", "ə brɪsk wɔːk"],
+    ['address the underlying problem','به مشکل اصلی رسیدگی کردن','Lower fares alone cannot address the underlying problem.','کاهش کرایه به‌تنهایی نمی‌تواند مشکل اصلی را حل کند.',"C1", "əˈdres ði ˌʌndəˈlaɪɪŋ ˈprɒbləm"]
   ],
   grammar:[
-    ['lies less in understanding what it entails than in finding the time','Compare two causes using parallel forms. Both occurrences of “in” take an -ing phrase.','برای مقایسهٔ دو علت، بعد از هر دو in ساختار موازی با فعل ing‌دار آمده است.'],
-    ['Faced with demanding schedules','This reduced clause means “when people are faced with demanding schedules”. The next subject must identify who faces them.','این عبارت کوتاه‌شده شرایط افراد را بیان می‌کند. نهاد جملهٔ اصلی باید همان کسی باشد که با این شرایط روبه‌روست.'],
-    ['who cannot leave the desk unattended','This defining relative clause identifies which receptionist would gain little from the policy. No comma precedes “who”.','این جمله‌واره مشخص می‌کند منظور کدام مسئول پذیرش است و پیش از who ویرگول نمی‌آید.']
+    ['lies less in understanding what it entails than in finding the time','Compare two causes using parallel forms. Both occurrences of “in” take an -ing phrase.','برای مقایسهٔ دو علت، بعد از هر دو in ساختار موازی با فعل ing‌دار آمده است.',"… lies less in A than in B", "برای بسیاری از شاغلان، دشواری حفظ سبک زندگی سالم بیش از آنکه در فهمیدن الزامات آن باشد، در پیدا کردن فرصت برای به‌کارگیری این دانسته‌هاست."],
+    ['Faced with demanding schedules','This reduced clause means “when people are faced with demanding schedules”. The next subject must identify who faces them.','این عبارت کوتاه‌شده شرایط افراد را بیان می‌کند. نهاد جملهٔ اصلی باید همان کسی باشد که با این شرایط روبه‌روست.',"Past participle clause · Faced with …", "افراد در مواجهه با برنامه‌های فشرده و مسئولیت‌های شغلی روزافزون، اغلب ورزش منظم و وعده‌های غذایی متعادل را فدای راحتی می‌کنند."],
+    ['who cannot leave the desk unattended','This defining relative clause identifies which receptionist would gain little from the policy. No comma precedes “who”.','این جمله‌واره مشخص می‌کند منظور کدام مسئول پذیرش است و پیش از who ویرگول نمی‌آید.',"Relative clause with who", "حق استراحتی که روی کاغذ آمده برای مسئول پذیرشی که نمی‌تواند میز را بدون متصدی بگذارد فایدهٔ چندانی ندارد."]
   ],
-  reuse:[['This can largely be attributed to…','Explain a main cause'],['This is particularly evident in…','Introduce a specific example'],['… are better placed to…','Explain who can act most effectively']],
+  reuse:[['This can largely be attributed to…','Explain a main cause',"این را تا حد زیادی می‌توان به … نسبت داد", "This can largely be attributed to rising rents.", "این را تا حد زیادی می‌توان به افزایش اجاره‌بها نسبت داد.", "C1", "ðɪs kən ˈlɑːdʒli bi əˈtrɪbjuːtɪd tə"],['This is particularly evident in…','Introduce a specific example',"این موضوع به‌ویژه در … مشهود است", "This is particularly evident in cities with limited public transport.", "این موضوع به‌ویژه در شهرهایی که حمل‌ونقل عمومی محدودی دارند مشهود است.", "C1", "ðɪs ɪz pəˈtɪkjələli ˈevɪdənt ɪn"],['… are better placed to…','Explain who can act most effectively',"در موقعیت مناسب‌تری برای انجام کاری هستند", "Local councils are better placed to assess neighbourhood needs.", "شوراهای محلی برای ارزیابی نیازهای محله‌ها در موقعیت مناسب‌تری هستند.", "C1", "ɑː ˈbetə pleɪst tə"]],
   transfer:'Use “lies less in … than in …” to explain why learning a new language can be difficult.',
   adapt:'Why do many students struggle to sleep enough? Adapt the argument about unpredictable schedules to exam preparation.'
 },
@@ -75,17 +78,17 @@ const writingPractices = [
     'بنابراین، فرصت کار بیشتر را بر اساس آنچه در ازایش به دست می‌آید می‌سنجم. تلاش اضافه زمانی ارزش دارد که مهارتی ارزشمند به ما بیاموزد. با این حال، مسیر شغلی‌ای که بر تصمیم‌گیری درست و مداوم استوار است به استراحت منظم نیاز دارد.']
   ],
   vocabulary:[
-    ['make sound judgements','سنجیده و درست قضاوت کردن','Doctors need reliable evidence to make sound judgements.','پزشکان برای قضاوت سنجیده به شواهد معتبر نیاز دارند.'],
-    ['advance a career','باعث پیشرفت شغلی شدن','A well-chosen internship can advance a career in research.','انتخاب درست دورهٔ کارآموزی می‌تواند به پیشرفت شغلی در پژوهش کمک کند.'],
-    ['under pressure','تحت فشار','The pilot remained calm under pressure.','خلبان زیر فشار آرامش خود را حفظ کرد.'],
-    ['room to reflect','فرصت تأمل','A quiet afternoon gave us room to reflect on the results.','بعدازظهری آرام به ما فرصت داد دربارهٔ نتایج تأمل کنیم.']
+    ['make sound judgements','سنجیده و درست قضاوت کردن','Doctors need reliable evidence to make sound judgements.','پزشکان برای قضاوت سنجیده به شواهد معتبر نیاز دارند.',"C1", "meɪk saʊnd ˈdʒʌdʒmənts"],
+    ['advance a career','باعث پیشرفت شغلی شدن','A well-chosen internship can advance a career in research.','انتخاب درست دورهٔ کارآموزی می‌تواند به پیشرفت شغلی در پژوهش کمک کند.',"B2", "ədˈvɑːns ə kəˈrɪə"],
+    ['under pressure','تحت فشار','The pilot remained calm under pressure.','خلبان زیر فشار آرامش خود را حفظ کرد.',"B2", "ˈʌndə ˈpreʃə"],
+    ['room to reflect','فرصت تأمل','A quiet afternoon gave us room to reflect on the results.','بعدازظهری آرام به ما فرصت داد دربارهٔ نتایج تأمل کنیم.',"C1", "ruːm tə rɪˈflekt"]
   ],
   grammar:[
-    ['Had the architect left as usual','This is an inverted third conditional. “Had she left” means “If she had left”. “Might have seen” gives a possible consequence in an imagined past.','در این شرطی نوع سوم، had به ابتدای جمله آمده و if حذف شده است. نتیجهٔ فرضی در گذشته با might have و اسم مفعول بیان می‌شود.'],
-    ['risks encouraging','When risk is followed by a verb, use the -ing form. The manager might unintentionally encourage delays.','اگر پس از risk فعل دیگری بیاید، آن فعل شکل ing می‌گیرد. مدیر ممکن است ناخواسته باعث تأخیر شود.'],
-    ['the last person to leave the office','After “the last person”, the infinitive identifies the person by the order of departure. It expresses sequence here, not purpose.','مصدر با to بعد از the last person ترتیب خروج را نشان می‌دهد و بیانگر هدف نیست.']
+    ['Had the architect left as usual','This is an inverted third conditional. “Had she left” means “If she had left”. “Might have seen” gives a possible consequence in an imagined past.','در این شرطی نوع سوم، had به ابتدای جمله آمده و if حذف شده است. نتیجهٔ فرضی در گذشته با might have و اسم مفعول بیان می‌شود.',"Had + subject + past participle", "اگر این معمار طبق معمول محل کار را ترک کرده بود، شاید فقط نقشه‌های نهایی را می‌دید و دربارهٔ تصمیم‌های پشت آن‌ها چیز چندانی نمی‌آموخت."],
+    ['risks encouraging','When risk is followed by a verb, use the -ing form. The manager might unintentionally encourage delays.','اگر پس از risk فعل دیگری بیاید، آن فعل شکل ing می‌گیرد. مدیر ممکن است ناخواسته باعث تأخیر شود.',"Risk + -ing", "در چنین شرایطی، مدیری که به آخرین نفری که دفتر را ترک می‌کند پاداش می‌دهد، ممکن است درست همان رفتاری را تشویق کند که پروژه را به تأخیر می‌اندازد."],
+    ['the last person to leave the office','After “the last person”, the infinitive identifies the person by the order of departure. It expresses sequence here, not purpose.','مصدر با to بعد از the last person ترتیب خروج را نشان می‌دهد و بیانگر هدف نیست.',"The last person + to-infinitive", "در چنین شرایطی، مدیری که به آخرین نفری که دفتر را ترک می‌کند پاداش می‌دهد، ممکن است درست همان رفتاری را تشویق کند که پروژه را به تأخیر می‌اندازد."]
   ],
-  reuse:[['A compelling argument in favour of…','Introduce a strong supporting argument'],['Once … becomes routine, …','Trace a change over time'],['In such circumstances, …','Connect a consequence to the preceding example']],
+  reuse:[['A compelling argument in favour of…','Introduce a strong supporting argument',"استدلالی قانع‌کننده در حمایت از", "Cleaner air is a compelling argument in favour of expanding the tram network.", "هوای پاک‌تر استدلالی قانع‌کننده در حمایت از گسترش شبکهٔ ترامواست.", "C1", "ə kəmˈpelɪŋ ˈɑːɡjəmənt ɪn ˈfeɪvər əv"],['Once … becomes routine, …','Trace a change over time',"وقتی … به روال همیشگی تبدیل شود", "Once recycling becomes routine, households produce less waste.", "وقتی بازیافت به روال همیشگی تبدیل شود، خانوارها زبالهٔ کمتری تولید می‌کنند.", "B2", "wʌns bɪˈkʌmz ruːˈtiːn"],['In such circumstances, …','Connect a consequence to the preceding example',"در چنین شرایطی", "In such circumstances, a shorter working week may improve productivity.", "در چنین شرایطی، هفتهٔ کاری کوتاه‌تر ممکن است بهره‌وری را افزایش دهد.", "B2", "ɪn sʌtʃ ˈsɜːkəmstənsɪz"]],
   transfer:'Use “a compelling argument in favour of” to defend free public transport.',
   adapt:'Should students study at weekends? Explain when extra study helps and when it becomes counterproductive.'
 }

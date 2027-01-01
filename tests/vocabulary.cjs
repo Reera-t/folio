@@ -34,7 +34,7 @@ const context = vm.createContext({
   svg:String,icon:String, $:()=>null,
   document:{querySelector:()=>null,querySelectorAll:()=>[]}, esc:String, save(){}, toast(){}, seed:[], db:{cards:[],words:[]}
 });
-const scripts = ['lessons.js','examples.js','extras.js','pron.js'].map(read).join('\n') +
+const scripts = ['lessons.js','examples.js','extras.js','pron.js','writing.js'].map(read).join('\n') +
   '\n' + library.slice(0,library.indexOf('/* ---------- Highlight')) +
   '\n' + library.slice(library.indexOf('async function lookupJSON'),library.indexOf('/* ---------- Back to top')) +
   '\n' + library.slice(library.indexOf('const TTS ='),library.indexOf('/* ---------- Lesson reader'));
@@ -70,6 +70,21 @@ vm.runInContext(`(async()=>{
       assert(!/involves? to /i.test(en));
     }
   }
+  assert.equal(writingTerms.size,21);
+  assert.equal(writingRules.size,9);
+  assert.equal(grammar.length,41);
+  for (const [key, source] of writingTerms) {
+    const matches = vocab.filter(v => normaliseTerm(v.w) === key);
+    assert.equal(matches.length,1,key);
+    const html = vocabEntry(matches[0]);
+    for (const text of [source.origin,source.fa,...source.ex.slice(1)]) assert(html.includes(text),text);
+  }
+  for (const [name, row] of writingRules) {
+    const matches = grammar.filter(g => g[0] === name);
+    assert.equal(matches.length,1,name);
+    const html = grammarEntry(matches[0]);
+    for (const text of [row.origin,row.fa,row.note,...row.sample.slice(1)]) assert(text && html.includes(text),name);
+  }
   const index = sentenceIndex();
   assert(index.length > 3000);
   assert(index.find(x=>x.w==='imply').samples.every(x=>containsTerm(x[1],'imply')));
@@ -89,7 +104,7 @@ vm.runInContext(`(async()=>{
       assert.equal(speechSynthesis.last.text, spoken);
     }
   }
-  assert.equal(allVocab().filter(v => v.w.includes(' ')).length, 398);
+  assert.equal(allVocab().filter(v => v.w.includes(' ')).length, 416);
   assert.equal(speechText('Lead to + noun/gerund'), 'leed to noun or gerund');
   assert.equal(speechText('Articulate'), 'to articulate');
   speechSynthesis.getVoices = () => [{lang:'en-GB',name:'Daniel'}];
@@ -105,7 +120,7 @@ vm.runInContext(`(async()=>{
   db.cards = db.words.map(m => ({...m,b:3,d:'2030-01-01'}));
   assert(repairVocabulary(db));
   assert(!repairVocabulary(db));
-  assert.equal(allVocab().length,754);
+  assert.equal(allVocab().length,772);
   assert.equal(contextualGlosses.size,replacedGlosses.size);
   assert.equal(vocab.find(v=>v.w==='Gut').fa.includes('شهودی'),true);
   for (const entry of db.words) {
@@ -127,7 +142,7 @@ vm.runInContext(`(async()=>{
     assert(lookup.fa===wordRecord(w).fa && lookup.eFa && lookup.ipa && !lookup.issue);
   }
   setOffline(false);
-  console.log('754 entries including 36 personal meanings passed');
+  console.log('772 entries including 36 personal meanings passed');
   db.cards = [];
   db.words = originalWords;
   const legacy = {words:[{w:'merely',a:'Wholly, entirely.'}],cards:[]};

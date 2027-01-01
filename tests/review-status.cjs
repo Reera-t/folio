@@ -36,7 +36,17 @@ vm.runInContext(`
   scope.value='0';
   db.words=[{w:'rural'},{w:'Commute'}];
   assert.equal(allVocab()[0].w,'Commute');
-  assert.equal(allVocab()[1].w,sentenceVocabulary[0][0]);
+  assert(writingTerms.has(normaliseTerm(allVocab()[1].w)));
+  fields.query.value='Writing Practices';
+  filter.value='All';
+  searchLibrary();
+  assert.equal(fields.count.textContent,'21 results');
+  scope.value='1';
+  searchLibrary();
+  assert.equal(fields.count.textContent,'9 results');
+  scope.value='0';
+  filter.value='Fresh';
+  fields.query.value='';
   db.words.push({w:'New addition',addedAt:1800000000000});
   assert.equal(allVocab()[0].w,'New addition');
   db.words=[{w:'Earlier',addedAt:1800000000000},{w:'Later',addedAt:1900000000000}];

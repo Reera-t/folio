@@ -181,6 +181,49 @@ for (const item of vocab) {
   item.fa = fa;
 }
 
+// Index the teaching material only. Learners' drafts remain private to their sync data.
+const writingTerms = new Map();
+const writingRules = new Map();
+for (const lesson of writingPractices) {
+  const origin = 'Writing Practices · ' + lesson.title;
+  const terms = [
+    ...lesson.vocabulary,
+    ...lesson.reuse.map(([phrase, use, ...details]) => [phrase, ...details, use])
+  ];
+  for (const [w, fa, en, translation, level, ipa, use] of terms) {
+    const key = normaliseTerm(w);
+    const existing = vocab.find(v => normaliseTerm(v.w) === key ||
+      normaliseTerm(v.w) === 'to ' + key);
+    const ex = [level, en, translation];
+    sentences.push(ex);
+    const entry = existing || { w, fa, ex, also: [], phrases: [] };
+    const head = normaliseTerm(entry.w);
+    writingTerms.set(head, { origin, w, fa, ex, use });
+    if (!existing) {
+      PRON[key] = '/' + ipa + '/';
+      byTerm.set(key, ex);
+      vocab.push(entry);
+    }
+  }
+  const essay = writingSentences(lesson);
+  for (const [quote, note, fa, name, translation] of lesson.grammar) {
+    const sample = ['C1', essay.find(line => line.includes(quote)), translation];
+    sentences.push(sample);
+    const existing = grammar.find(g => g[0] === name);
+    writingRules.set(name, { origin, sample, note, fa, existing: !!existing });
+    if (!existing) grammar.push([name, fa, note, [sample]]);
+  }
+}
+
+function writingTermHTML(item) {
+  const source = writingTerms.get(normaliseTerm(item.w));
+  if (!source) return '';
+  const extra = item.ex?.[1] !== source.ex[1];
+  return `<small class="muted">${esc(source.origin)}</small>
+    ${source.use ? `<p class="answer">${esc(source.use)}</p>` : ''}
+    ${extra ? `<strong>${esc(source.w)}</strong><span class="fa" lang="fa" dir="rtl">${esc(source.fa)}</span>${exampleHTML(source.w, false, source.ex)}` : ''}`;
+}
+
 function cardExample(c, showLevel = false) {
   const item = knownExample(c.w);
   if (!c.e || c.e === item?.[1]) {
@@ -382,6 +425,7 @@ function vocabOrder(v) {
   if (v.addedAt) return v.addedAt;
   const key = normaliseTerm(v.w);
   if (v.mine && !reviewed.has(key) && !sentenceBatch.has(key)) return 4;
+  if (writingTerms.has(key)) return 3.5;
   if (sentenceBatch.has(key)) return 3;
   if (v.mine) return 2;
   return 1;
@@ -497,8 +541,8 @@ function searchLibrary(offset = 0) {
   };
   const ok = lv => !level || lv === level;
   const list = [
-    () => vocabularyResults(v => ok(v.ex?.[0]) && match(v.w, v.fa, v.note, ...v.also, ...v.phrases.flat(), ...(v.ex || []))),
-    () => [...grammar].reverse().filter(g => match(g[0], g[1], g[2], Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat())).map(g => () => grammarEntry(g)),
+    () => vocabularyResults(v => ok(v.ex?.[0]) && match(v.w, v.fa, v.note, ...v.also, ...v.phrases.flat(), ...(v.ex || []), ...Object.values(writingTerms.get(normaliseTerm(v.w)) || {}).flat())),
+    () => [...grammar].reverse().filter(g => match(g[0], g[1], g[2], Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat(), ...Object.values(writingRules.get(g[0]) || {}).flat())).map(g => () => grammarEntry(g)),
     () => [...exchanges].sort((a, b) => b[2] - a[2]).filter(([q, a]) => match(q, a)).map(x => () => lessonEntry(x)),
     () => activeCards().sort(newestFirst).filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c)),
     () => sentenceIndex().filter(x => x.w.startsWith(query)).map(x => () => sentenceEntry(x)),
@@ -577,6 +621,7 @@ function vocabEntry(v) {
     ${v.also.length ? `<p class="also">Also: ${esc(v.also.join(', '))}</p>` : ''}
     ${v.phrases.length ? `<details class="phrases"><summary>${v.phrases.length} related phrase${v.phrases.length === 1 ? '' : 's'}</summary><ul>${v.phrases.map(([w, fa]) => `<li><span dir="auto">${esc(w)}</span>${fa ? `<span lang="fa" dir="rtl">${esc(fa)}</span>` : ''}</li>`).join('')}</ul></details>` : ''}
     ${v.ex ? exampleHTML(v.w, false, v.ex) : ''}
+    ${writingTermHTML(v)}
     <div class="review-status">
       <button class="btn btn-quiet btn-sm" type="button" data-word="${attr(v.w)}" onclick="changeReviewStatus(this)"
         aria-label="${reviewed ? 'Move to Fresh' : 'Mark as reviewed'}: ${attr(v.w)}">${reviewed ? '✓ Reviewed · Move to Fresh' : 'Mark as reviewed'}</button>
@@ -642,11 +687,15 @@ function grammarSamples(source) {
 
 function grammarEntry([name, fa, note, source]) {
   const found = grammarSamples(source);
+  const writing = writingRules.get(name);
   return `<article class="entry">
     <div class="entry-head"><span class="word">${esc(name)}</span>${Array.isArray(source) ? '<span class="chip">Band 9 practice</span>' : ''}</div>
     ${toggleButton(name, note, 'Grammar', found[0]?.[1])}
     <span class="fa" lang="fa" dir="rtl">${esc(fa)}</span><p class="answer">${esc(note)}</p>
-    ${found.map(x => exampleHTML('', false, x)).join('')}
+    ${writing ? `<small class="muted">${esc(writing.origin)}</small>
+      ${writing.existing ? `<p class="answer">${esc(writing.note)}</p><span class="fa" lang="fa" dir="rtl">${esc(writing.fa)}</span>` : ''}
+      ${exampleHTML('', false, writing.sample)}` : ''}
+    ${found.filter(x => x[1] !== writing?.sample[1]).map(x => exampleHTML('', false, x)).join('')}
   </article>`;
 }
 
