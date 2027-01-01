@@ -1,3 +1,8 @@
+// Git release times in milliseconds for bundled vocabulary without personal dates.
+const releases = {
+  original: 1798224104000, sentences: 1798737746000, writing: 1798798821000,
+  grammar: 1798829613000, practice: 1798830331000
+};
 const PAGE = 30;
 let pageOffset = 0;
 
@@ -89,7 +94,7 @@ for (const [w, fa, level, ipa] of sentenceVocabulary) {
   const ex = [level, source[1], source[2]];
   PRON[w] = '/' + ipa + '/';
   byTerm.set(w, ex);
-  vocab.push({ w, fa, ex, also: [], phrases: [] });
+  vocab.push({ w, fa, ex, addedAt: releases.sentences, also: [], phrases: [] });
 }
 
 // Apply after grouping. The original glossary uses Persian text as a grouping key.
@@ -206,7 +211,7 @@ for (const lesson of writingPractices) {
     if (!existing) {
       PRON[key] = '/' + ipa + '/';
       byTerm.set(key, ex);
-      vocab.push(entry);
+      vocab.push({...entry, addedAt: releases.writing});
     }
   }
   const essay = writingSentences(lesson);
@@ -556,19 +561,15 @@ function ipaFromWikitext(wt) {
   const pick = lines.find(l => /a=[^}|]*(RP|UK|Britain|England)/i.test(l)) || lines[0]; if (!pick) return '';
   return pick.replace(/^.*?\{\{IPA\|en\|/, '').replace(/\}\}.*$/, '').split('|').map(s => s.trim().match(/^(?:\/[^/<>]+\/|\[[^\]<>]+\])/)?.[0]).find(Boolean) || '';
 }
-// Before addedAt, the curated study examples covered the personal library
-// at the sentence release. Keep later personal additions ahead of that batch.
-// Stable sort preserves saved order within each undated group.
-const sentenceBatch = new Set(sentenceVocabulary.map(([w]) => normaliseTerm(w)));
-const newestFirst = (a, b) => (b.addedAt || 0) - (a.addedAt || 0);
+// Bundled lessons are appended chronologically. Reverse insertion order breaks
+// ties within a release without changing lesson IDs or the source arrays.
+const newestFirst = (a,b) => (b.addedAt || 0) - (a.addedAt || 0);
+const newestLessons = rows => [...rows].reverse().sort(newestFirst);
 function vocabOrder(v) {
   if (v.addedAt) return v.addedAt;
-  const key = normaliseTerm(v.w);
-  if (v.mine && !reviewed.has(key) && !sentenceBatch.has(key)) return 4;
-  if (writingTerms.has(key)) return 3.5;
-  if (sentenceBatch.has(key)) return 3;
-  if (v.mine) return 2;
-  return 1;
+  if (!v.mine) return releases.original;
+  // Legacy saves lack exact times. Use the known study snapshot boundary.
+  return reviewed.has(normaliseTerm(v.w)) ? releases.sentences - 1 : releases.sentences + 1;
 }
 // Only reviewed equivalents share an identity. A common stem or a matching
 // Persian gloss alone cannot distinguish synonyms, opposites or parts of speech.
@@ -720,11 +721,11 @@ const advancedTerms = new Set(['serve as a catalyst for','serve as a deterrent t
   'room for error','room for negotiation','room for manoeuvre','leave little room for doubt','reflect upon',
   'a temporary posting abroad','career progression','climb the career ladder','catalyst','deterrent','inversion',
   'broaden professional horizons','enhance employment prospects','overseas posting']);
-for (const [w,fa,ipa,note,en,translation] of [...sessionTerms,...additionalTerms]) {
+function addBundledTerm([w,fa,ipa,note,en,translation],addedAt) {
   const key = normaliseTerm(w);
-  if (vocab.some(v=>vocabKey(v.w) === vocabKey(w))) continue;
+  if (vocab.some(v=>vocabKey(v.w) === vocabKey(w))) return;
   const ex = [advancedTerms.has(w) ? 'C1' : 'B2',en,translation];
-  const item = {w,fa,note,ex,also:[],phrases:[]};
+  const item = {w,fa,note,ex,addedAt,also:[],phrases:[]};
   vocab.push(item);
   sentences.push(ex);
   byTerm.set(key,ex);
@@ -737,13 +738,16 @@ for (const [w,fa,ipa,note,en,translation] of [...sessionTerms,...additionalTerms
   }
 }
 
+for (const row of sessionTerms) addBundledTerm(row,releases.grammar);
+for (const row of additionalTerms) addBundledTerm(row,releases.practice);
+
 // Reuse dictionary entries and attach alternative examples to the same headword.
 const alternatives = new Map();
 for (const [word, gloss, pairs] of exampleSets) {
   const key = vocabKey(word);
   if (!vocab.some(v=>vocabKey(v.w)===key)) {
     const entry = singleCatalog.get(word);
-    if (entry) vocab.push({...entry,also:[],phrases:[]});
+    if (entry) vocab.push({...entry,addedAt:releases.practice,also:[],phrases:[]});
   }
   alternatives.set(key,{gloss,pairs,search:[gloss,...pairs.flat()].join(' ')});
 }
@@ -821,13 +825,17 @@ function allVocab() {
     ex: m.e ? [studyLevels.get(normaliseTerm(m.w)) || byTerm.get(normaliseTerm(m.w))?.[0] || 'New',
       m.e, m.eFa, m.source, m.machineTranslated] : sameSentence(knownExample(m.w)?.[1],m.pickedFrom) ? null : knownExample(m.w), pickedFrom:m.pickedFrom
   }));
-  return foldVocabulary([...added, ...vocab].sort((a, b) => vocabOrder(b) - vocabOrder(a))).map(v => {
+  // Choose personal records before ordering, so republishing a word never
+  // moves a previously saved copy to the date of the new release.
+  return foldVocabulary([...added, ...vocab]).map(v => {
+    const saved = [v,...v.variants].filter(row=>row.mine && row.addedAt);
+    if (saved.length) v.addedAt = Math.max(...saved.map(row=>row.addedAt));
     const originalKey = vocabKey(v.w);
     const edit = db.vocabEdits?.[originalKey];
     if (!edit?.w) return { ...v, originalKey };
     return { ...v, originalKey, edited: true, unverifiedMeaning: false, w: edit.w, note: edit.a, fa: edit.fa,
       ex: edit.e ? [v.ex?.[0] || 'New', edit.e, edit.eFa] : null };
-  });
+  }).sort((a,b)=>vocabOrder(b)-vocabOrder(a));
 }
 
 // Retain explicit Fresh decisions so an older sync cannot resurrect Reviewed.
@@ -927,24 +935,9 @@ function changeReviewStatus(button) {
 }
 const reviewFilters = ['Fresh', 'Reviewed', 'All'];
 function filterVocab(entries, filter) {
-  if (filter === 'Fresh') return entries.filter(v => !isReviewed(v.w));
-  // A quiz changes reviewedAt and the due date, but not when a card joined Leitner.
-  const joined = new Map();
-  for (const card of activeCards()) {
-    if (!['Word','Expression'].includes(card.q)) continue;
-    const key = vocabKey(card.w);
-    joined.set(key, Math.max(joined.get(key) || 0, card.membershipAt || 0, card.addedAt || 0));
-  }
-  const rows = [];
-  for (const v of entries) {
-    const status = reviewFor(v.w);
-    if (filter === 'Reviewed' && !status?.done) continue;
-    const added = Math.max(v.addedAt || 0, ...(v.variants || []).map(x => x.addedAt || 0));
-    const enrolled = status?.done ? joined.get(vocabKey(v.w)) || status.at : 0;
-    rows.push({v, time:Math.max(added, enrolled || 0)});
-  }
-  // Stable sort keeps the original batch order for undated entries.
-  return rows.sort((a,b) => b.time - a.time).map(row => row.v);
+  // Joining Leitner, reviewing or editing does not change the original addition date.
+  if (filter === 'All') return entries;
+  return entries.filter(v => isReviewed(v.w) === (filter === 'Reviewed'));
 }
 function vocabularyResults(matches) {
   const entries = allVocab().filter(matches);
@@ -1012,9 +1005,9 @@ function searchLibrary(offset = 0) {
       match(row.w, row.fa, row.note, alternatives.get(v.originalKey)?.search || "", ...(row.ex || []),
         ...(ieltsExamples.get(normaliseTerm(row.w)) || []), ...(row.also || []), ...(row.phrases || []).flat(),
         ...Object.values(writingTerms.get(normaliseTerm(row.w)) || {}).flat()))),
-    () => [...grammar].reverse().filter(g => match(g[0], g[1], g[2], practiceNotes.get(g[0])?.search || "", sessionNotes.get(g[0])?.search || "", Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat(), ...Object.values(writingRules.get(g[0]) || {}).flat())).map(g => () => grammarEntry(g)),
-    () => activeCards().sort(newestFirst).filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.fa, c.e, c.eFa)).map(c => () => cardEntry(c)),
-    () => writingPractices.filter(w => match(w.title, w.type, w.question, w.source, ...w.paragraphs.flat(),
+    () => newestLessons(grammar).filter(g => match(g[0], g[1], g[2], practiceNotes.get(g[0])?.search || "", sessionNotes.get(g[0])?.search || "", Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat(), ...Object.values(writingRules.get(g[0]) || {}).flat())).map(g => () => grammarEntry(g)),
+    () => newestLessons(activeCards()).filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.fa, c.e, c.eFa)).map(c => () => cardEntry(c)),
+    () => newestLessons(writingPractices).filter(w => match(w.title, w.type, w.question, w.source, ...w.paragraphs.flat(),
       ...w.vocabulary.flat(), ...w.grammar.flat(), ...w.reuse.flat(), w.transfer, w.adapt)).map(w => () => writingEntry(w))
   ][scope]();
   if (offset && offset >= list.length) return searchLibrary(offset - PAGE);
