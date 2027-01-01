@@ -156,6 +156,12 @@ vm.runInContext(`(async()=>{
   console.log('764 entries including 36 personal meanings passed');
   db.cards = [];
   db.words = originalWords;
+  const failed = {...make('expose to'),issue:'No dictionary entry.',ipaTried:true};
+  const saved = {words:[failed],cards:[]};
+  assert(repairVocabulary(saved));
+  assert(!failed.issue && !needsUpdate(failed) && failed.ipa && failed.e.includes('expose pupils to'));
+  assert(persianText(failed.fa) && persianText(failed.eFa));
+  assert(!repairVocabulary(saved));
   const legacy = {words:[{w:'merely',a:'Wholly, entirely.'}],cards:[]};
   assert(repairVocabulary(legacy));
   assert(legacy.words[0].a.startsWith('Only'));

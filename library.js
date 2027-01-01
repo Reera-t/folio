@@ -264,6 +264,7 @@ function renderExample([level, en, fa, source, machine], showLevel) {
 
 // Repair imported dictionary entries without resetting review schedules or custom card text.
 const manualMeanings = new Map([
+  ['expose to', ['Expose someone to something — to give someone the opportunity to experience something new.', 'کسی را با چیزی آشنا کردن، در معرض چیزی قرار دادن', '/ɪkˈspəʊz tə/']],
   ['intentionally', ['On purpose, rather than by accident.', 'عمداً، از روی قصد', '/ɪnˈtenʃənəli/']],
   ['to weigh well in the mind', ['To consider something carefully before deciding. A formal expression, often phrased as “weigh something up” in everyday English.', 'چیزی را پیش از تصمیم‌گیری به‌دقت در ذهن سنجیدن، سبک‌سنگین کردن', '']]
 ]);
@@ -307,6 +308,9 @@ const exampleSenses = new Map([
   ['eventually', ['In the end, often after a long time.', 'سرانجام، بالاخره']]
 ]);
 // Keep additions separate from the dated study snapshot used by vocabOrder.
+byTerm.set('expose to', ['B2',
+  'Schools can expose pupils to different perspectives by asking them to compare how two newspapers report the same event.',
+  'مدارس می‌توانند از دانش‌آموزان بخواهند نحوهٔ پوشش یک رویداد واحد را در دو روزنامه مقایسه کنند و از این طریق آنان را با دیدگاه‌های گوناگون آشنا کنند.']);
 byTerm.set('commute', examples.get("Drain someone's energy"));
 byTerm.set('although', examples.get('Rewarding'));
 byTerm.set('distinct', ['B2', 'Her voice was distinct despite the heavy traffic.',
