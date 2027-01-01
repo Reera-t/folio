@@ -49,6 +49,21 @@ vm.runInContext(`(async()=>{
   assert(containsTerm('What does that imply?', 'imply'));
   assert(vocab.every(v=>v.ex?.[1] && persianText(v.ex[2])));
   const make = w=>({q:'Word',w,a:'',e:'',auto:true,fa:''});
+  assert.equal(singleCatalog.size,415);
+  setOffline(true);
+  for (const [key,lesson] of singleCatalog) {
+    const row = await enrichWord(make(key));
+    assert(row.a === lesson.note && persianText(row.fa) && row.e && persianText(row.eFa),key);
+    assert(row.ipa === ipaFor(key) && /^[/][^/<>]+[/]$/.test(row.ipa),key);
+    assert(!row.issue,key);
+  }
+  setOffline(false);
+  const sample = {...make('motorist'),pickedFrom:'A motorist stopped.',unverifiedMeaning:true};
+  const singleSaved = {words:[sample],cards:[{...sample,b:4,d:23100}]};
+  assert(repairVocabulary(singleSaved));
+  assert(!repairVocabulary(singleSaved));
+  assert(sample.e && sample.e !== sample.pickedFrom && sample.eFa && singleSaved.cards[0].b===4 && singleSaved.cards[0].d===23100);
+  assert.equal(ipaFromWikitext('==English==\\n===Pronunciation===\\n{{IPA|en|/test/<a:RP><q:verb>}}'),'/test/');
   for (const v of vocab) {
     assert(v.w && persianText(v.fa) && v.ex[1] && persianText(v.ex[2]), v.w);
     assert(/^[/][^/<>]+[/]$/.test(ipaFor(v.w)), v.w);

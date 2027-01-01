@@ -350,12 +350,49 @@ function studySense(key, sentence) {
   if (pair && (!sentence || sentence === pair[1])) return { pair, sense };
 }
 
+// Only replace earlier defaults and identifiable lookup errors. A different
+// example can signal a different sense, even when the headword is identical.
+function repairSingle(row, linkedLookup) {
+  const key = normaliseTerm(row.w);
+  const lesson = singleCatalog.get(key);
+  if (!lesson || (row.q && row.q !== 'Word')) return false;
+  const [a,fa,ipa] = manualMeanings.get(key);
+  const [,e,eFa] = lesson.ex;
+  if (sameSentence(e,row.pickedFrom) || row.customExampleFa || row.customAnswer || row.customFa) return false;
+  const starter = seed.some(([,w,,example]) => w === key && example === row.e);
+  const lookup = linkedLookup || (row.auto && (row.unverifiedMeaning || row.machineTranslated || !row.e));
+  if (!starter && !lookup && row.e !== e && !previousSingles.get(key).has(row.e)) return false;
+  const updates = {a,fa,ipa,e,eFa};
+  if (row.unverifiedMeaning) updates.unverifiedMeaning = false;
+  if (row.machineTranslated) updates.machineTranslated = false;
+  if (row.issue) updates.issue = '';
+  if (row.suggestion) updates.suggestion = '';
+  if (Object.keys(updates).every(k=>row[k] === updates[k])) return false;
+  Object.assign(row,updates);
+  return true;
+}
+
 function repairVocabulary(data) {
   let changed = false;
   const originals = new Map();
+  for (const row of [...Object.values(data.vocabEdits || {}),...data.cards.filter(c=>c.edited)]) {
+    const key = normaliseTerm(row.w);
+    if ((key === 'correspondence' && row.a === 'Friendly discussion.' && /private correspondence/i.test(row.e)) ||
+        (key === 'intriguing' && row.a?.startsWith('To conceive or carry out a secret plan') && /intriguing pattern/i.test(row.e))) {
+      const [a,fa,ipa] = manualMeanings.get(key);
+      Object.assign(row,{a,fa,ipa});
+      changed = true;
+    }
+    if (key === 'yield benefits' && !row.eFa && sameSentence(row.e,'Investing in renewable energy sources will yield benefits for generations to come.')) {
+      row.eFa = 'سرمایه‌گذاری در منابع انرژی تجدیدپذیر برای نسل‌های آینده سودمند خواهد بود.';
+      changed = true;
+    }
+  }
+  const automatic = new Map((data.words || []).filter(w=>w.unverifiedMeaning && !w.edited).map(w=>[normaliseTerm(w.w),w.e]));
   for (const row of [...(data.words || []), ...data.cards]) {
     if (row.edited) continue;
     const key = normaliseTerm(row.w);
+    if (repairSingle(row, automatic.has(key) && row.e === automatic.get(key))) changed = true;
     const previous = previousExpressions.get(key);
     if (previous && (!row.q || ['Word','Expression'].includes(row.q))) {
       const [meaning,fa] = manualMeanings.get(key);
@@ -486,7 +523,7 @@ function ipaFromWikitext(wt) {
   const rest = wt.slice(start), end = rest.slice(1).search(/\n==/), sec = end >= 0 ? rest.slice(0, end + 1) : rest;
   const lines = sec.split('\n').filter(l => /\{\{IPA\|en\|/.test(l));
   const pick = lines.find(l => /a=[^}|]*(RP|UK|Britain|England)/i.test(l)) || lines[0]; if (!pick) return '';
-  return pick.replace(/^.*?\{\{IPA\|en\|/, '').replace(/\}\}.*$/, '').split('|').map(s => s.trim()).find(s => /^[\/\[]/.test(s)) || '';
+  return pick.replace(/^.*?\{\{IPA\|en\|/, '').replace(/\}\}.*$/, '').split('|').map(s => s.trim().match(/^(?:\/[^/<>]+\/|\[[^\]<>]+\])/)?.[0]).find(Boolean) || '';
 }
 // Before addedAt, the curated study examples covered the personal library
 // at the sentence release. Keep later personal additions ahead of that batch.
@@ -567,7 +604,7 @@ function foldVocabulary(rows) {
       }
     }
     for (const alias of item.also) {
-      const row = expressionCatalog.get(normaliseTerm(alias));
+      const row = expressionCatalog.get(normaliseTerm(alias)) || singleCatalog.get(normaliseTerm(alias));
       if (row && !groups.has(vocabKey(alias)) && !related.has(vocabKey(alias))) addVariant(row);
     }
     item.phrases = [...related].filter(([k]) => (groupedGlossary.get(k)?.length || 0) <= 1).map(([,pair]) => pair);
@@ -623,6 +660,30 @@ for (const v of vocab) {
   v.phrases = v.phrases.map(([w,fa]) => [w,expressionRevisions.get(normaliseTerm(w))?.[1] || fa]);
 }
 
+// Resolve the displayed sense and bilingual model together, including nested forms.
+const singleCatalog = new Map();
+const previousSingles = new Map();
+for (const [key,[note,fa,ipa,en,translation]] of singleLessons) {
+  const original = knownExample(key);
+  const model = ieltsExamples.get(key);
+  const pair = en ? [en,translation] : model || original.slice(1,3);
+  const ex = [original?.[0] || 'New',...pair];
+  previousSingles.set(key,new Set([original?.[1],model?.[0]].filter(Boolean)));
+  singleCatalog.set(key,{w:key,note,fa,ex});
+  byTerm.set(key,ex);
+  if (reviewed.has(key)) reviewed.set(key,ex);
+  if (model) ieltsExamples.set(key,pair);
+  manualMeanings.set(key,[note,fa,ipa]);
+  PRON[key] = ipa;
+}
+for (const v of [...vocab,...Array.from(groupedGlossary.values()).flat()]) {
+  const key = normaliseTerm(v.w);
+  const lesson = singleCatalog.get(key);
+  if (!lesson) continue;
+  if (v.ex) previousSingles.get(key).add(v.ex[1]);
+  Object.assign(v,{note:lesson.note,fa:lesson.fa,ex:[v.ex?.[0] || lesson.ex[0],...lesson.ex.slice(1)]});
+}
+
 // Starter cards predate the full expression lessons. Prefer the bilingual
 // lesson over the original short prompt, including after a sync.
 for (const key of ['keep track of','get the hang of','to weigh well in the mind']) {
@@ -643,7 +704,7 @@ const pressure = expressionCatalog.get('tremendous pressure');
 if (!tremendous.phrases.some(([w]) => w === pressure.w)) tremendous.phrases.push([pressure.w,pressure.fa]);
 
 function relatedExpression(w,fa) {
-  const v = expressionCatalog.get(normaliseTerm(w));
+  const v = expressionCatalog.get(normaliseTerm(w)) || singleCatalog.get(normaliseTerm(w));
   fa = v?.fa || fa;
   const ipa = ipaFor(w);
   return `<li><strong dir="auto">${esc(w)}</strong> ${ipa ? `<span class="ipa">${esc(ipa)}</span>` : ''}${speakButton(w)}
@@ -1423,7 +1484,8 @@ function britishVoice() {
 // The standalone forms default to the wrong part of speech on some UK voices.
 function speechText(text) {
   const key = normaliseTerm(text);
-  if (['articulate', 'advocate', 'deliberate'].includes(key)) return 'to ' + key;
+  if (key === 'content') return 'quite content';
+  if (['articulate', 'advocate', 'deliberate', 'replicate', 'intrigue'].includes(key)) return 'to ' + key;
   if (!PRON[key]) return text;
   return text.replace(/ \(.*?\)/g, '').replace(/ \+ /g, ' ')
     .replace('noun/gerund', 'noun or gerund').replace(/\.{3}|…/g, ',')
