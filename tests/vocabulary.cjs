@@ -162,6 +162,39 @@ vm.runInContext(`(async()=>{
   assert(!failed.issue && !needsUpdate(failed) && failed.ipa && failed.e.includes('expose pupils to'));
   assert(persianText(failed.fa) && persianText(failed.eFa));
   assert(!repairVocabulary(saved));
+  setOffline(true);
+  for (const key of lessonKeys) {
+    const entry = await enrichWord(make(key));
+    assert(entry.a && persianText(entry.fa) && entry.e && persianText(entry.eFa) &&
+      /^[/][^/]+[/]$/.test(entry.ipa) && !entry.issue && !needsUpdate(entry),key);
+  }
+  assert.equal((await enrichWord(make('Expose someone to something'))).e,failed.e);
+  const phraseCard = {...make('provide with'),q:'Expression',b:3,d:'tomorrow'};
+  db.cards.push(phraseCard);
+  const phraseEntry = registerWord(phraseCard);
+  repairVocabulary(db);
+  assert(phraseCard.ipa && phraseCard.fa && phraseCard.eFa && phraseCard.a && !needsUpdate(phraseEntry));
+  assert.equal(phraseCard.b,3);
+  const own = {...make('adapt to'),customAnswer:true,a:'My gloss',fa:'ترجمهٔ من',e:'People adapt to change.',eFa:'مردم با تغییر سازگار می‌شوند.'};
+  const ownResult = await enrichWord({...own});
+  assert.equal(ownResult.a,own.a);
+  assert.equal(ownResult.eFa,own.eFa);
+  assert(ownResult.ipa);
+  const missing = await enrichWord(make('unknown phrase'));
+  assert(missing.issue && needsUpdate(missing));
+  assert.equal(englishGloss('==English==\\n===Verb===\\n# To [[reduce]] a burden.\\n==French==\\n# Other.'),'To reduce a burden.');
+  setOffline(false);
+  globalThis.LanguageModel = {
+    availability:async()=> 'available',
+    create:async()=>({prompt:async()=>JSON.stringify({meaning:'To reduce the effects of something.',
+      ipa:'/ˈkaʊntə ði ɪˈfekts ɒv/',example:'To counter the effects of rising rents, local authorities could reserve public land for affordable housing.'}),destroy(){}})
+  };
+  const generated = await enrichWord(make('counter the effects of'));
+  assert(generated.e.includes('counter the effects of') && generated.ipa && generated.fa && generated.eFa && !generated.issue);
+  const rejected = await enrichWord(make('set aside'));
+  assert(!rejected.e?.includes('counter the effects of'));
+  delete globalThis.LanguageModel;
+  console.log(lessonKeys.size,'offline expression forms, custom text, missing details and local generation passed');
   const legacy = {words:[{w:'merely',a:'Wholly, entirely.'}],cards:[]};
   assert(repairVocabulary(legacy));
   assert(legacy.words[0].a.startsWith('Only'));

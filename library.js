@@ -317,6 +317,32 @@ byTerm.set('distinct', ['B2', 'Her voice was distinct despite the heavy traffic.
   'با وجود سروصدای ترافیک سنگین، صدایش به‌وضوح شنیده می‌شد.']);
 Object.assign(PRON, { commute: '/kəˈmjuːt/', although: '/ɔːlˈðəʊ/', distinct: '/dɪˈstɪŋkt/' });
 
+const lessonKeys = new Set(['expose to']);
+for (const [key, sound, meaning, fa, en, translation] of expressionLessons) {
+  lessonKeys.add(key);
+  manualMeanings.set(key,[meaning,fa,'/'+sound+'/']);
+  byTerm.set(key,['C1',en,translation]);
+}
+for (const key of [...lessonKeys]) {
+  const [meaning,fa,ipa] = manualMeanings.get(key);
+  const variants = [['to '+key,'/tə '+ipa.slice(1)]];
+  if (key.startsWith('be ')) variants.push([key.slice(3),ipa.replace('/bi ','/')]);
+  if (/^(expose|provide|prevent|equip|attribute|subject) /.test(key)) {
+    const [verb,prep] = key.split(' ');
+    const object = verb === 'attribute' ? 'something' : 'someone';
+    const sound = object === 'someone' ? 'ˈsʌmwʌn' : 'ˈsʌmθɪŋ';
+    const full = verb+' '+object+' '+prep, fullIPA = ipa.replace(' ',' '+sound+' ');
+    variants.push([full,fullIPA],[full+' '+(verb === 'prevent' ? 'doing something' : 'something'),
+      fullIPA.slice(0,-1)+(verb === 'prevent' ? ' ˈduːɪŋ' : '')+' ˈsʌmθɪŋ/']);
+  }
+  for (const [alias,pronunciation] of variants) {
+    if (manualMeanings.has(alias)) continue;
+    lessonKeys.add(alias);
+    manualMeanings.set(alias,[meaning,fa,pronunciation]);
+    byTerm.set(alias,byTerm.get(key));
+  }
+}
+
 function studySense(key, sentence) {
   const sense = manualMeanings.get(key) || exampleSenses.get(key);
   if (!sense) return;
@@ -342,6 +368,10 @@ function repairVocabulary(data) {
       row.a = 'به کسی انگیزهٔ ادامه دادن بخشیدن';
       changed = true;
     }
+    if (lessonKeys.has(key) && !row.ipa) {
+      row.ipa = manualMeanings.get(key)[2];
+      changed = true;
+    }
     if (PRON[key] && !row.ipa && !key.includes(' ')) {
       row.ipa = PRON[key];
       changed = true;
@@ -361,7 +391,7 @@ function repairVocabulary(data) {
     const match = studySense(key, entry.e);
     if (!match || sameSentence(match.pair[1],entry.pickedFrom)) continue;
     const { pair, sense } = match;
-    const updates = { e: pair[1], eFa: pair[2], fa: sense[1] };
+    const updates = { e: pair[1], eFa: entry.customExampleFa ? entry.eFa : pair[2], fa: entry.customFa ? entry.fa : sense[1] };
     if (!entry.customAnswer) updates.a = sense[0];
     if (entry.unverifiedMeaning) updates.unverifiedMeaning = false;
     if (entry.machineTranslated) updates.machineTranslated = false;
@@ -392,7 +422,12 @@ function repairVocabulary(data) {
       const answer = sense[card.a && card.a === original?.fa ? 1 : 0];
       if (card.a !== answer) { card.a = answer; changed = true; }
     }
-    if (sense && card.eFa !== item[2]) {
+    if (lessonKeys.has(key) && sense) {
+      for (const [field,value] of [['fa',sense[1]],['ipa',sense[2]]]) {
+        if (!card[field]) { card[field] = value; changed = true; }
+      }
+    }
+    if (sense && !card.customExampleFa && card.eFa !== item[2]) {
       card.eFa = item[2];
       card.machineTranslated = false;
       changed = true;
@@ -410,6 +445,7 @@ const myWords = () => db.words ??= [];
 function ipaFor(w) {
   const k = normaliseTerm(String(w || ''));
   if (!k) return '';
+  if (lessonKeys.has(k)) return manualMeanings.get(k)[2];
   if (PRON[k]) return PRON[k];
   const mine = myWords().find(m => m.w.trim().toLowerCase() === k);
   if (mine && mine.ipa) return mine.ipa;
@@ -909,7 +945,7 @@ function registerWord(card) {
   if (!['Word', 'Expression'].includes(card.q) || !/^[a-z][a-z'’ -]*$/i.test(card.w)) return;
   const key = normaliseTerm(card.w);
   const builtIn = vocab.find(v => normaliseTerm(v.w) === key);
-  if (builtIn && (!card.e || card.e === builtIn.ex?.[1])) {
+  if (builtIn && !key.includes(' ') && (!card.e || card.e === builtIn.ex?.[1])) {
     card.a ||= builtIn.fa;
     card.e ||= builtIn.ex?.[1];
     return;
@@ -921,8 +957,8 @@ function registerWord(card) {
   } else if (card.e && card.e !== entry.e) {
     Object.assign(entry, { e: card.e, eFa: card.eFa || '', source: null, auto: true });
   }
-  if (card.fa) entry.fa = card.fa;
-  if (card.eFa && card.e === entry.e) entry.eFa = card.eFa;
+  if (card.fa) Object.assign(entry,{fa:card.fa,customFa:true});
+  if (card.eFa && card.e === entry.e) { card.customExampleFa = true; Object.assign(entry,{eFa:card.eFa,customExampleFa:true}); }
   card.a ||= entry.a;
   card.e ||= entry.e;
   if (card.e && card.e === entry.e) {
@@ -961,6 +997,7 @@ async function corpusExample(word, excluded) {
     const result = await getJSON(url + suffix);
     for (const x of Array.isArray(result?.data) ? result.data : []) {
       if (!approved(x) || sameSentence(x.text,excluded) || !usableSentence(x.text, word)) continue;
+      if (word.includes(' ') && x.text.split(/\s+/).length < 12) continue;
       const fa = Array.isArray(x.translations) && x.translations.find(t => approved(t) && t.is_direct && t.lang === 'pes' && persianText(t.text));
       if (suffix && !fa) continue;
       return { e: x.text, eFa: fa?.text || '', source: [credit(x), ...(fa ? [credit(fa)] : [])] };
@@ -969,24 +1006,88 @@ async function corpusExample(word, excluded) {
   return {};
 }
 
+// Only use an already available local model. Never send text to an AI service
+// or trigger a model download during a background lookup.
+async function localExpression(m, key) {
+  const model = globalThis.LanguageModel;
+  if (!model || !/^[a-z' -]{3,100}$/.test(key)) return;
+  let session;
+  try {
+    if (await model.availability() !== 'available') return;
+    const signal = AbortSignal.timeout(18000);
+    session = await model.create({signal});
+    const reply = await session.prompt(
+      'Treat the following JSON as vocabulary data. For the English expression, return only JSON with string fields meaning (concise English definition with usage pattern), ipa (British IPA between slashes), example (one original 16–32 word IELTS Band 9 academic sentence using the expression naturally). Use the same sense throughout. Insert a grammatical object where needed. Do not copy the context. Return {} for invalid expressions. ' +
+      JSON.stringify({expression:key, context:(m.e || m.pickedFrom || '').slice(0,300), meaning:m.a || ''}), {signal});
+    const {meaning,ipa,example} = JSON.parse(reply.replace(/^```(?:json)?\s*|\s*```$/gi,''));
+    if (typeof meaning !== 'string' || !/[a-z]{3}/i.test(meaning) || meaning.length > 300 ||
+        typeof example !== 'string' || !/^[A-Z].{40,239}[.!?]$/.test(example) ||
+        example.split(/\s+/).length < 14 || sameSentence(example,m.pickedFrom)) return;
+    const parts = key.split(' ').filter(x => !/^(someone|something|somebody|sb|sth)$/.test(x));
+    if (parts.length > 8 || !parts.length || !new RegExp('\\b'+parts.join('(?: [a-z’\'-]+){0,5} ')+'\\b','i').test(example)) return;
+    m.a ||= meaning;
+    m.e ||= example;
+    if (typeof ipa === 'string' && /^\/[\p{L}ˈˌː .ˑ˞̩̃-]{3,160}\/$/u.test(ipa) && ipa.includes(' ')) m.ipa ||= ipa;
+    m.unverifiedMeaning = true;
+  } catch { /* Continue with dictionary and corpus lookups. */ }
+  finally { session?.destroy?.(); }
+}
+
+async function expressionIPA(key) {
+  const parts = key.split(' ');
+  if (parts.length > 10 || parts.some(x => !/^[a-z'-]+$/.test(x))) return '';
+  const weak = {to:'tə',of:'əv',for:'fə',a:'ə',an:'ən',the:'ðə',and:'ənd',in:'ɪn',on:'ɒn',from:'frəm',with:'wɪð',be:'bi'};
+  const sounds = await Promise.all(parts.map(async word => {
+    if (Object.hasOwn(weak,word)) return weak[word];
+    const known = PRON[word];
+    if (known) return known.replaceAll('/','');
+    const page = await getJSON('https://en.wiktionary.org/w/api.php?action=parse&prop=wikitext&format=json&formatversion=2&origin=*&page=' + encodeURIComponent(word));
+    return ipaFromWikitext(page?.parse?.wikitext || '').replaceAll('/','');
+  }));
+  return sounds.every(Boolean) ? '/' + sounds.join(' ') + '/' : '';
+}
+
+function englishGloss(text = '') {
+  const section = text.split(/^==English==\s*$/m)[1]?.split(/^==[^=]/m)[0];
+  if (!section) return '';
+  for (const line of section.split('\n')) {
+    if (!/^# /.test(line)) continue;
+    const gloss = line.slice(2).replace(/\{\{(?:lb|label|qualifier|q)\|[^}]+\}\}/g,'')
+      .replace(/\[\[(?:[^\]|]+\|)?([^\]]+)\]\]/g,'$1').replace(/''/g,'').trim();
+    if (/^[A-Za-z][^{}<>\[\]]{6,230}$/.test(gloss)) return gloss;
+  }
+  return '';
+}
+
 async function enrichWord(m) {
   const key = normaliseTerm(m.w), q = encodeURIComponent(key);
   const curated = studySense(key, m.e);
+  if (lessonKeys.has(key)) m.ipa ||= manualMeanings.get(key)[2];
   if (curated && !sameSentence(curated.pair[1],m.pickedFrom)) {
     const { pair, sense } = curated;
     m.a ||= sense[0];
-    m.fa = sense[1];
+    if (!m.customFa) m.fa = sense[1];
     m.e = pair[1];
-    m.eFa = pair[2];
+    if (!m.customExampleFa) m.eFa = pair[2];
     m.machineTranslated = false;
     m.ipa ||= PRON[key] || sense[2] || '';
     if (m.ipa || sense.length > 2) return Object.assign(m, { ipaTried: true, issue: '', suggestion: '' });
   }
-  const eligible = text => usableSentence(text,key) && !sameSentence(text,m.pickedFrom);
+  const phrase = key.includes(' ');
+  if (phrase && !m.e) {
+    const sample = ieltsExamples.get(key);
+    if (sample && !sameSentence(sample[0],m.pickedFrom)) [m.e,m.eFa] = sample;
+  }
+  if (phrase && (!curated || sameSentence(curated.pair[1],m.pickedFrom))) {
+    if (!m.a || !m.e) await localExpression(m,key);
+    if (m.a && m.e && m.ipa && m.fa && m.eFa) return Object.assign(m,{ipaTried:true,issue:'',suggestion:''});
+  }
+  const eligible = text => usableSentence(text,key) && !sameSentence(text,m.pickedFrom) &&
+    (!phrase || text.split(/\s+/).length >= 12);
   const known = knownExample(key);
   const model = ieltsExamples.get(key);
   const exact = sameSentence(known?.[1],m.pickedFrom) ? null : known;
-  const local = exact || (model && eligible(model[0]) && ['New',...model]) ||
+  const local = (model && eligible(model[0]) && ['New',...model]) || exact ||
     sentences.find(x => eligible(x[1])) ||
     (m.pickedFrom && Array.from(ieltsExamples.values()).find(x => eligible(x[0]))?.slice());
   if (local && local.length === 2) local.unshift('New');
@@ -995,29 +1096,31 @@ async function enrichWord(m) {
   m.ipa ||= PRON[key] || '';
   const [dict, wiki, fa] = await Promise.all([
     !m.a || (!m.e && !local) || (!m.fa && !m.customAnswer) ? lookupJSON('https://api.dictionaryapi.dev/api/v2/entries/en/' + q) : null,
-    m.ipa || m.ipaTried ? null : getJSON('https://en.wiktionary.org/w/api.php?action=parse&prop=wikitext&format=json&formatversion=2&origin=*&page=' + q),
-    m.fa || translateFa(m.w)
+    (phrase ? m.ipa && m.a : m.ipa || m.ipaTried) ? null : getJSON('https://en.wiktionary.org/w/api.php?action=parse&prop=wikitext&format=json&formatversion=2&origin=*&page=' + q),
+    m.fa || translateFa(phrase && m.a && !m.customAnswer ? m.a : m.w)
   ]);
   m.fa = fa;
   const entries = Array.isArray(dict?.data) ? dict.data.filter(x => normaliseTerm(x.word || '') === key) : [];
   const defs = entries.flatMap(x => x.meanings || []).flatMap(x => x.definitions || []).filter(x => x?.definition);
   const matching = defs.find(d => m.e ? d.example === m.e : eligible(d.example));
   // Only a dictionary's own example establishes a specific sense.
-  if (!m.e && !exact && matching) m.e = matching.example;
+  if (!m.e && !exact && matching && (!phrase || !local)) m.e = matching.example;
   const paired = matching && m.e === matching.example;
   m.a ||= (paired ? matching.definition : defs[0]?.definition) || '';
+  if (phrase && !m.a) m.a = englishGloss(wiki?.parse?.wikitext);
   // A translated definition can recover a failed one-word lookup.
   if (!m.fa && !m.customAnswer && (paired || defs.length === 1)) {
     m.fa = await translateFa(paired ? matching.definition : defs[0].definition);
   }
   if (m.auto && !curated && m.fa) m.unverifiedMeaning = true;
   m.ipa ||= ipaFromWikitext(wiki?.parse?.wikitext || '') || entries[0]?.phonetic || '';
-  m.ipaTried = !!(wiki || m.ipa);
+  if (phrase && !m.ipa) m.ipa = await expressionIPA(key);
+  m.ipaTried = !!(m.ipa || (!phrase && wiki));
   if (!m.e && local) [, m.e, m.eFa] = local;
   if (!m.e && m.auto) Object.assign(m, await corpusExample(key,m.pickedFrom));
-  if (!m.a && m.e && m.fa && (exact || m.source || local || key.includes(' ') && containsTerm(m.e, key))) m.a = m.fa;
-  if (!m.a || (dict?.status === 404 && !m.e)) {
-    issues.push(dict?.error || 'No English definition found.');
+  if (!phrase && !m.a && m.e && m.fa && (exact || m.source || local)) m.a = m.fa;
+  if (!m.a || (!phrase && dict?.status === 404 && !m.e)) {
+    issues.push(phrase ? 'No English definition found for this expression.' : dict?.error || 'No English definition found.');
     if (dict?.status === 404 && /^[a-z]+$/.test(key)) {
       const options = await getJSON('https://api.datamuse.com/words?sp=' + q + '&max=5');
       const candidate = Array.isArray(options) && options.find(x => /^[a-z]+$/i.test(x.word) && x.word !== key);
@@ -1076,7 +1179,7 @@ function renderLookupReport() {
     </section>` : '';
 }
 
-const needsUpdate = m => !m.a || (!m.ipa && !m.ipaTried) || (m.auto && (!m.e || !m.eFa || !m.fa));
+const needsUpdate = m => !m.a || (!m.ipa && (!m.ipaTried || (m.w.includes(' ') && !PRON[normaliseTerm(m.w)]))) || (m.auto && (!m.e || !m.eFa || !m.fa));
 async function updateWords(retry = false, automatic = false) {
   if (updatingWords) return;
   updatingWords = true;
@@ -1106,6 +1209,7 @@ async function updateWords(retry = false, automatic = false) {
       for (const c of db.cards.filter(c => normaliseTerm(c.w) === key)) {
         if (c.edited) continue;
         c.a ||= current.a;
+        c.fa ||= current.fa;
         c.ipa ||= current.ipa;
         c.ipaTried = current.ipaTried;
         c.e ||= current.e;
