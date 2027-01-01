@@ -21,14 +21,14 @@ const stem = s => s.replace(/(ing|ed|es|s)$/, '');
 const faKey = fa => fa.replace(/[\s\u200c.،؛]/g, '');
 
 // One entry per word family or identical Persian meaning; the others become "also".
+const phraseExamples = phrases.flatMap(([w, fa, re]) => { const x = sentencesFor(re, 1)[0]; return x ? [[w, fa, ['C1', x[1], x[2]]]] : []; });
 const vocab = (() => {
   const out = [], seen = new Map(), singles = new Map(), curated = new Set();
-  const extra = phrases.flatMap(([w, fa, re]) => { const x = sentencesFor(re, 1)[0]; return x ? [[w, fa, ['C1', x[1], x[2]]]] : []; });
-  for (const [w, fa, ex] of [...glossary.map(([w, fa]) => [w, fa, examples.get(w)]), ...extra]) {
+  for (const [w, fa, ex] of [...glossary.map(([w, fa]) => [w, fa, examples.get(w)]), ...phraseExamples]) {
     const keys = [wordKey(w), faKey(fa)];
     const hit = keys.map(k => seen.get(k)).find(Boolean);
     const item = hit || { w, fa, ex, also: [], phrases: [] };
-    if (!hit) { out.push(item); if (extra.some(e => e[0] === w)) curated.add(item); }
+    if (!hit) { out.push(item); if (phraseExamples.some(e => e[0] === w)) curated.add(item); }
     else if (w.toLowerCase() !== item.w.toLowerCase()) item.also.push(w);
     keys.forEach(k => seen.set(k, item));
     if (!w.includes(' ')) singles.set(w.toLowerCase(), item);
@@ -411,15 +411,105 @@ function vocabOrder(v) {
   if (v.mine) return 2;
   return 1;
 }
+// Only reviewed equivalents share an identity. A common stem or a matching
+// Persian gloss alone cannot distinguish synonyms, opposites or parts of speech.
+const equivalentTerms = [
+  ['fulfil your potential', "fulfil one's potential"],
+  ['step out of your comfort zone', 'step outside your comfort zone'],
+  ['lie less in x than in y', 'x lies less in a than in b'],
+  ['incorporate a into b', 'incorporate x into y'],
+  ['put knowledge into practice', 'to put that knowledge into practice', 'putting knowledge into practice', 'put that knowledge into practice'],
+  ['play a role in', 'play a role'],
+  ['lead to', 'lead to + noun/gerund'],
+  ['without compromising', 'without compromising x'],
+  ['sacrifice x in favour of y', 'sacrifice a in favour of b'],
+  ['dedicate yourself to something', 'dedicate oneself to', 'dedicate oneself to something'],
+  ['pledge allegiance to', 'pledge allegiance'],
+  ['push through', 'push through something'],
+  ['come up with ideas', 'come up with an idea'],
+  ['face challenges', 'face a challenge'],
+  ['acquiring new knowledge', 'acquire new knowledge'],
+  ['to stand out', 'stand out'],
+  ['in the face of something', 'in the face of']
+];
+const termGroups = new Map(equivalentTerms.flatMap(group => group.map(w => [w, group])));
+function vocabKey(w) {
+  const key = normaliseTerm(w);
+  return termGroups.get(key)?.[0] || key;
+}
+
+// The source records stay intact for sync, pronunciation and spaced repetition.
+// Fold only the Library view. Each variant keeps its own meaning and example.
+function foldVocabulary(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const key = vocabKey(row.w);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  return Array.from(groups, ([key, members]) => {
+    const main = members.find(v => v.mine) || members.find(v => normaliseTerm(v.w) === key) || members[0];
+    const item = { ...main, also: [], phrases: [], variants: [] };
+    const examplesSeen = new Set();
+    const addVariant = v => {
+      const id = JSON.stringify([normaliseTerm(v.w), v.fa, v.note, v.ex]);
+      if (examplesSeen.has(id)) return;
+      examplesSeen.add(id);
+      if (v !== main) item.variants.push(v);
+    };
+    addVariant(main);
+    const related = new Map();
+    for (const v of members) {
+      addVariant(v);
+      for (const w of v.also) {
+        if (vocabKey(w) !== key) item.also.push(w);
+      }
+      for (const pair of v.phrases) {
+        const k = vocabKey(pair[0]);
+        if (k !== key && !groups.has(k) && !related.has(k)) related.set(k,pair);
+      }
+    }
+    for (const k of [key, ...related.keys()]) {
+      if (k !== key && groupedGlossary.get(k)?.length === 1) continue;
+      for (const variant of groupedGlossary.get(k) || []) {
+        if (!members.some(v => v.w === variant.w && !v.mine)) addVariant(variant);
+      }
+    }
+    item.phrases = [...related].filter(([k]) => (groupedGlossary.get(k)?.length || 0) <= 1).map(([,pair]) => pair);
+    return item;
+  });
+}
+
+const groupedGlossary = new Map();
+for (const [w, fa, ex] of [...glossary.map(([w, fa]) => [w, fa, examples.get(w)]), ...phraseExamples]) {
+  const key = vocabKey(w);
+  if (!groupedGlossary.has(key)) groupedGlossary.set(key, []);
+  groupedGlossary.get(key).push({ w, fa, ex });
+}
+
+function variantHTML(item) {
+  if (!item.variants?.length) return '';
+  const seen = new Set([JSON.stringify(item.ex?.slice(1))]);
+  const rows = item.variants.map(v => {
+    const key = JSON.stringify(v.ex?.slice(1));
+    const example = v.ex && !seen.has(key) ? exampleHTML(v.w, true, v.ex) : '';
+    seen.add(key);
+    const ipa = ipaFor(v.w);
+    return `<div><strong>${esc(v.w)}</strong> ${ipa ? `<span class="ipa">${esc(ipa)}</span>` : ''}${speakButton(v.w)}
+      ${v.fa ? `<p dir="rtl" lang="fa">${esc(v.fa)}</p>` : ''}
+      ${v.note ? `<p class="answer">${esc(v.note)}</p>` : ''}
+      ${example}${normaliseTerm(v.w) !== normaliseTerm(item.w) ? writingTermHTML(v) : ''}</div>`;
+  });
+  return `<details class="phrases"><summary>Other forms and examples (${rows.length})</summary>${rows.join('')}</details>`;
+}
+
 function allVocab() {
-  const personal = new Set(myWords().map(m => normaliseTerm(m.w)));
   const added = myWords().map(m => ({
     w: m.w, fa: m.fa, note: m.a, unverifiedMeaning: m.unverifiedMeaning, addedAt: m.addedAt, mine: true, also: [], phrases: [],
     ex: m.e ? [studyLevels.get(normaliseTerm(m.w)) || byTerm.get(normaliseTerm(m.w))?.[0] || 'New',
       m.e, m.eFa, m.source, m.machineTranslated] : knownExample(m.w)
   }));
-  return [...added, ...vocab.filter(v => !personal.has(normaliseTerm(v.w)))]
-    .sort((a, b) => vocabOrder(b) - vocabOrder(a));
+  return foldVocabulary([...added, ...vocab].sort((a, b) => vocabOrder(b) - vocabOrder(a)));
 }
 
 // Retain explicit Fresh decisions so an older sync cannot resurrect Reviewed.
@@ -444,11 +534,20 @@ function importPastReviews(data) {
   }
   return changed;
 }
-const isReviewed = w => db.reviewStatus?.[normaliseTerm(w)]?.done === true;
-function setReviewed(w, done) {
+function reviewFor(w) {
   const key = normaliseTerm(w);
+  let latest;
+  for (const alias of termGroups.get(key) || [key]) {
+    const status = db.reviewStatus?.[alias];
+    if (status && (!latest || status.at > latest.at || (status.at === latest.at && status.done))) latest = status;
+  }
+  return latest;
+}
+const isReviewed = w => reviewFor(w)?.done === true;
+function setReviewed(w, done) {
+  const key = vocabKey(w);
   const states = db.reviewStatus ??= {};
-  states[key] = { done, at: Math.max(Date.now(), (states[key]?.at || 0) + 1) };
+  states[key] = { done, at: Math.max(Date.now(), (reviewFor(w)?.at || 0) + 1) };
 }
 function changeReviewStatus(button) {
   const w = button.dataset.word;
@@ -522,7 +621,9 @@ function searchLibrary(offset = 0) {
   };
   const ok = lv => !level || lv === level;
   const list = [
-    () => vocabularyResults(v => ok(v.ex?.[0]) && match(v.w, v.fa, v.note, ...v.also, ...v.phrases.flat(), ...(v.ex || []), ...Object.values(writingTerms.get(normaliseTerm(v.w)) || {}).flat())),
+    () => vocabularyResults(v => [v, ...v.variants].some(row => ok(row.ex?.[0]) &&
+      match(row.w, row.fa, row.note, ...(row.ex || []), ...(row.also || []), ...(row.phrases || []).flat(),
+        ...Object.values(writingTerms.get(normaliseTerm(row.w)) || {}).flat()))),
     () => [...grammar].reverse().filter(g => match(g[0], g[1], g[2], Array.isArray(g[3]) ? 'IELTS Band 9 practice' : '', ...grammarSamples(g[3]).flat(), ...Object.values(writingRules.get(g[0]) || {}).flat())).map(g => () => grammarEntry(g)),
     () => activeCards().sort(newestFirst).filter(c => ok(knownExample(c.w)?.[0]) && match(c.w, c.a, c.e)).map(c => () => cardEntry(c)),
     () => writingPractices.filter(w => match(w.title, w.type, w.question, w.source, ...w.paragraphs.flat(),
@@ -568,14 +669,19 @@ function pageButton(p, cls, label, disabled) {
 function gotoPage(p) { searchLibrary((p - 1) * PAGE); scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
 
 /* ---------- Entries ---------- */
+function deckCard(w, q) {
+  const exact = findCard(w);
+  if (exact || !['Word', 'Expression'].includes(q)) return exact;
+  return activeCards().find(c => ['Word', 'Expression'].includes(c.q) && vocabKey(c.w) === vocabKey(w));
+}
 function toggleButton(w, a, q, e = '') {
-  const on = !!findCard(w), label = on ? 'Remove from deck' : 'Add to deck';
+  const on = !!deckCard(w, q), label = on ? 'Remove from deck' : 'Add to deck';
   return `<button type="button" class="btn icon-btn add-toggle" aria-pressed="${on}" aria-label="${label}: ${attr(w)}" title="${label}" data-w="${attr(w)}" data-a="${attr(a)}" data-q="${q}" data-e="${attr(e)}" onclick="toggleReview(this)">${icon(on ? 'check' : 'plus')}</button>`;
 }
 const attr = s => esc(s || '').replaceAll('"', '&quot;');
 const removed = new Map(); // keeps box and due date if the removal is undone
 function toggleReview(b) {
-  const { w, a, q, e } = b.dataset, card = findCard(w);
+  const { w, a, q, e } = b.dataset, card = deckCard(w, q);
   if (card) { removed.set(w, card); db.cards.splice(db.cards.indexOf(card), 1); }
   else {
     const entry = wordRecord(w);
@@ -601,6 +707,7 @@ function vocabEntry(v) {
     ${v.phrases.length ? `<details class="phrases"><summary>${v.phrases.length} related phrase${v.phrases.length === 1 ? '' : 's'}</summary><ul>${v.phrases.map(([w, fa]) => `<li><span dir="auto">${esc(w)}</span>${fa ? `<span lang="fa" dir="rtl">${esc(fa)}</span>` : ''}</li>`).join('')}</ul></details>` : ''}
     ${v.ex ? exampleHTML(v.w, false, v.ex) : ''}
     ${writingTermHTML(v)}
+    ${variantHTML(v)}
     <div class="review-status">
       <button class="btn btn-quiet btn-sm" type="button" data-word="${attr(v.w)}" onclick="changeReviewStatus(this)"
         aria-label="${reviewed ? 'Move to Fresh' : 'Mark as reviewed'}: ${attr(v.w)}">${reviewed ? '✓ Reviewed · Move to Fresh' : 'Mark as reviewed'}</button>
@@ -660,7 +767,9 @@ document.addEventListener('selectionchange', () => {
 });
 picker.onpointerdown = e => e.preventDefault();
 picker.onclick = () => {
-  const low = picked.toLowerCase(), exists = allVocab().some(v => [v.w, ...v.also, ...v.phrases.map(p => p[0])].some(w => w.toLowerCase() === low));
+  const low = picked.toLowerCase(), key = vocabKey(low);
+  const exists = allVocab().some(v => [v.w, ...v.also, ...v.variants.map(x => x.w), ...v.phrases.map(p => p[0])]
+    .some(w => vocabKey(w) === key));
   if (!exists) { myWords().unshift({ addedAt: Date.now(), w: picked, a: '', e: '', fa: '', auto: true }); repairVocabulary(db); save(); queueWord(picked); }
   getSelection().removeAllRanges();
   picker.hidden = true;

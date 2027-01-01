@@ -85,6 +85,20 @@ vm.runInContext(`(async()=>{
     const html = grammarEntry(matches[0]);
     for (const text of [row.origin,row.fa,row.note,...row.sample.slice(1)]) assert(text && html.includes(text),name);
   }
+  const folded = allVocab();
+  assert.equal(folded.length,728);
+  assert.equal(new Set(folded.map(v=>vocabKey(v.w))).size,folded.length);
+  for (const source of vocab) {
+    const entry = folded.find(x=>vocabKey(x.w)===vocabKey(source.w));
+    const rendered = vocabEntry(entry);
+    for (const value of [source.w,source.fa,...source.ex.slice(1,3)]) assert(rendered.includes(value),source.w);
+    for (const [phrase,fa] of source.phrases) assert(rendered.includes(phrase) && rendered.includes(fa),phrase);
+    for (const name of source.also) assert(rendered.includes(name),name);
+  }
+  for (const [,source] of writingTerms) {
+    const entry = folded.find(v=>vocabKey(v.w)===vocabKey(source.w));
+    assert(vocabEntry(entry).includes(source.ex[2]), source.w);
+  }
   const originalWords = db.words;
   db.words = [...reviewed].slice(0, 33).map(([w, [,e,eFa]]) => ({w,e,eFa}));
   for (const item of allVocab()) {
@@ -101,7 +115,7 @@ vm.runInContext(`(async()=>{
       assert.equal(speechSynthesis.last.text, spoken);
     }
   }
-  assert.equal(allVocab().filter(v => v.w.includes(' ')).length, 416);
+  assert.equal(allVocab().filter(v => v.w.includes(' ')).length, 408);
   assert.equal(speechText('Lead to + noun/gerund'), 'leed to noun or gerund');
   assert.equal(speechText('Articulate'), 'to articulate');
   speechSynthesis.getVoices = () => [{lang:'en-GB',name:'Daniel'}];
@@ -117,7 +131,7 @@ vm.runInContext(`(async()=>{
   db.cards = db.words.map(m => ({...m,b:3,d:'2030-01-01'}));
   assert(repairVocabulary(db));
   assert(!repairVocabulary(db));
-  assert.equal(allVocab().length,772);
+  assert.equal(allVocab().length,764);
   assert.equal(contextualGlosses.size,replacedGlosses.size);
   assert.equal(vocab.find(v=>v.w==='Gut').fa.includes('شهودی'),true);
   for (const entry of db.words) {
@@ -139,7 +153,7 @@ vm.runInContext(`(async()=>{
     assert(lookup.fa===wordRecord(w).fa && lookup.eFa && lookup.ipa && !lookup.issue);
   }
   setOffline(false);
-  console.log('772 entries including 36 personal meanings passed');
+  console.log('764 entries including 36 personal meanings passed');
   db.cards = [];
   db.words = originalWords;
   const legacy = {words:[{w:'merely',a:'Wholly, entirely.'}],cards:[]};
